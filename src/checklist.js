@@ -92,7 +92,9 @@ export function buildChecklist(files, { defaultBranch, rootNames = [], workflowN
     sentence && sentence.replace(/\|?\s*:?-{3,}:?\s*/g, ' ').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const add = (rule, sentence, file, data = {}) => {
     if (!found.has(rule.id)) {
-      found.set(rule.id, { id: rule.id, label: rule.label({ ...data, defaultBranch }), sentence: tidy(sentence), file });
+      const item = { id: rule.id, label: rule.label({ ...data, defaultBranch }), sentence: tidy(sentence), file };
+      if (data.branch) item.branch = data.branch;
+      found.set(rule.id, item);
     }
   };
 
