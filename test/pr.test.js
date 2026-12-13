@@ -132,6 +132,13 @@ Images were dropped. Fixes #42.
   assert.deepEqual(check.details, ['Empty sections: "How was it tested?"', '1 box is not ticked: "I added tests"']);
 });
 
+test('unticked boxes in a "pick one" list are fine once one is ticked', () => {
+  const template = '## Type of change\n\n- [ ] Bug fix\n- [ ] New feature\n\n## Checklist\n\n- [ ] I have added tests for my changes\n- [ ] I updated the docs';
+  const body = '## Type of change\n\n- [x] Bug fix\n- [ ] New feature\n\n## Checklist\n\n- [x] I have added tests for my changes\n- [ ] I updated the docs\n\nFixes #3';
+  const result = checkPullRequest({ pr: { body }, checklist: buildChecklist([file('.github/pull_request_template.md', template)]), templateText: template });
+  assert.deepEqual(byId(result)['pr-template'].details, ['1 box is not ticked: "I updated the docs"']);
+});
+
 test('an empty description fails the template check', () => {
   assert.equal(byId(setup({ body: null }))['pr-template'].status, 'fail');
   assert.match(byId(setup({ body: '<!-- only a comment -->' }))['pr-template'].summary, /empty/);

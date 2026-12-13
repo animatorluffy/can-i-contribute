@@ -45,6 +45,32 @@ function ownLines(bodyLines, templateLines) {
   return bodyLines.filter((line) => !fromTemplate.has(norm(line)) || ticked(line));
 }
 
+// Unticked boxes, leaving out "pick one" lists like "Type of change: Bug fix /
+// New feature / Docs" (a heading with "type" or "kind") once one of them is ticked.
+function openBoxes(bodyLines) {
+  const groups = [];
+  let title = '';
+  let group = null;
+  for (const line of bodyLines) {
+    const h = heading(line);
+    if (h) title = h;
+    const text = unticked(line) ?? ticked(line);
+    if (text === undefined) {
+      group = null;
+      continue;
+    }
+    if (!group) groups.push((group = { title, items: [] }));
+    group.items.push({ text, done: ticked(line) !== undefined });
+  }
+  const open = [];
+  for (const g of groups) {
+    const pickOne = /\b(?:type|kind)\b/i.test(g.title);
+    if (pickOne && g.items.some((i) => i.done)) continue;
+    open.push(...g.items.filter((i) => !i.done).map((i) => i.text));
+  }
+  return open;
+}
+
 function checkTemplate(bodyLines, templateText) {
   const templateLines = visibleLines(templateText);
   const own = ownLines(bodyLines, templateLines).filter((l) => !unticked(l));
@@ -64,7 +90,7 @@ function checkTemplate(bodyLines, templateText) {
     }
     return true;
   });
-  const boxes = bodyLines.map(unticked).filter(Boolean);
+  const boxes = openBoxes(bodyLines);
   if (empty.length) details.push(`Empty sections: ${empty.map((h) => `"${cut(h, 40)}"`).join(', ')}`);
   if (missing.length) details.push(`Sections removed from the template: ${missing.map((h) => `"${cut(h, 40)}"`).join(', ')}`);
   if (boxes.length) {

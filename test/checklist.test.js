@@ -96,3 +96,16 @@ test('markdown table characters are removed from quotes', () => {
   const link = list.find((i) => i.id === 'link-issue');
   assert.ok(link && !link.sentence.includes('|') && !link.sentence.includes('---'), link?.sentence);
 });
+
+test('"against that branch" and "do not use Conventional Commits" are not rules to follow', () => {
+  const list = buildChecklist(
+    [
+      file(
+        'CONTRIBUTING.md',
+        'Base fixes for v2.50.0 on maintenance/2.50 and open patch PRs against that branch.\n\nPull requests SHOULD NOT use "Conventional Commits" for titles or commit messages.',
+      ),
+    ],
+    { defaultBranch: 'main' },
+  );
+  assert.deepEqual(ids(list), []);
+});
