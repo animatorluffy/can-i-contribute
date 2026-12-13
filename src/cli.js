@@ -7,6 +7,7 @@ import { blockedReason, openness, outsideMergeStats } from './activity.js';
 import { findFreeIssues } from './find.js';
 import { findAgentTraps } from './traps.js';
 import { checkPullRequest } from './pr.js';
+import { serve } from './mcp.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -25,6 +26,7 @@ Usage:
   can-i-contribute <link to a pull request>     check your PR against the project's rules
   can-i-contribute OWNER/REPO --pr 45           same, with the pull request number
   can-i-contribute OWNER/REPO --find            list open issues nobody is working on yet
+  can-i-contribute --mcp                        agent mode: let AI coding tools run these checks
 
 Options:
   --issue <n>        check an issue too: its labels, and whether someone is already on it
@@ -39,6 +41,8 @@ Options:
   --json             print the result as JSON
   --fail-on-ban      exit with code 2 when AI help looks banned
   --fail-on-problems with a pull request: exit with code 3 when a check fails
+  --mcp              run as an MCP server on stdin/stdout, for AI coding tools
+                     (Claude Code, Cursor, VS Code...); see the README
   -h, --help         show this help
   -v, --version      show the version
 
@@ -76,6 +80,7 @@ export function parseArgs(argv) {
     else if (arg === '-h' || arg === '--help') options.help = true;
     else if (arg === '-v' || arg === '--version') options.version = true;
     else if (arg === '--find') options.find = true;
+    else if (arg === '--mcp') options.mcp = true;
     else if (arg === '--limit') options.limit = Number(argv[++i]);
     else if (arg.startsWith('--limit=')) options.limit = Number(arg.slice('--limit='.length));
     else if (arg === '--label') options.label = argv[++i];
@@ -413,12 +418,23 @@ function render(result, paint) {
 
 export async function run(
   argv,
-  { stdout = process.stdout, stderr = process.stderr, env = process.env, fetchImpl = globalThis.fetch, now = Date.now() } = {},
+  {
+    stdin = process.stdin,
+    stdout = process.stdout,
+    stderr = process.stderr,
+    env = process.env,
+    fetchImpl = globalThis.fetch,
+    now = Date.now(),
+  } = {},
 ) {
   const options = parseArgs(argv);
   if (options.version) {
     stdout.write(`${version}\n`);
     return 0;
+  }
+  if (options.mcp) {
+    // stdout carries the protocol, so anything else goes to stderr.
+    return serve({ input: stdin, output: stdout, runCli: run, version, env, fetchImpl, log: (text) => stderr.write(`${text}\n`) });
   }
   if (options.help || !options.target) {
     stdout.write(`${HELP}\n`);
