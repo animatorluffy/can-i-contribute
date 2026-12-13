@@ -14,6 +14,17 @@ test('parseTarget reads owner/repo, issue links and pull request links', () => {
   assert.deepEqual(parseTarget('github.com/ag2ai/faststream.git'), { owner: 'ag2ai', repo: 'faststream', issue: undefined });
   assert.deepEqual(parseTarget('https://github.com/a/b/pull/7'), { owner: 'a', repo: 'b', pull: 7 });
   assert.deepEqual(parseTarget('https://github.com/a/b/pull/7/files'), { owner: 'a', repo: 'b', pull: 7 });
+  for (const link of [
+    'https://github.com/a/b/tree/main',
+    'https://github.com/a/b/blob/main/CONTRIBUTING.md',
+    'https://github.com/a/b/issues',
+    'https://github.com/a/b/issues?q=is%3Aopen',
+    'https://github.com/a/b/pulls',
+    'a/b.git',
+  ]) {
+    assert.deepEqual(parseTarget(link), { owner: 'a', repo: 'b', issue: undefined }, link);
+  }
+  assert.equal(parseTarget('https://github.com/a/b/issues/5/extra/path'), null);
   assert.equal(parseTarget('not a repo'), null);
 });
 

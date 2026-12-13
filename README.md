@@ -28,7 +28,7 @@ You need [Node.js](https://nodejs.org) 18 or newer. There is nothing else to ins
 npx can-i-contribute <paste the link here>
 ```
 
-- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist.
+- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist. A link to any page of the project works too, like a file or the issue list.
 - An **issue** link looks like `https://github.com/OWNER/REPO/issues/123`. You also find out whether that issue is free.
 - A **pull request** link looks like `https://github.com/OWNER/REPO/pull/45`. It checks your pull request against the project's rules (see [Check my PR](#check-my-pr)).
 - Add **`--find`** to a project link to get a list of open issues nobody is working on yet (see [Find free issues](#find-free-issues)).

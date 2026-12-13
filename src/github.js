@@ -9,15 +9,17 @@ const ORG_WANTED = ['ai_policy.md', 'ai-policy.md'];
 
 export class GitHubError extends Error {}
 
+// Also accepts links copied from other pages of a project (a file, a branch,
+// the issue list), and reads them as the project itself.
 export function parseTarget(input) {
   const text = String(input ?? '').trim();
-  const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?)?\/?(?:[?#].*)?$/i);
+  const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?|\/(?!issues\/\d)(?:tree|blob|commits?|issues|pulls|actions|wiki|releases|labels|discussions)(?:\/[^?#]*)?)?\/?(?:[?#].*)?$/i);
   if (url) {
     const [, owner, repo, kind, number] = url;
     if (kind?.toLowerCase() === 'pull') return { owner, repo, pull: Number(number) };
     return { owner, repo, issue: number ? Number(number) : undefined };
   }
-  const short = text.match(/^([\w.-]+)\/([\w.-]+?)(?:#(\d+))?$/);
+  const short = text.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:#(\d+))?$/);
   if (!short) return null;
   return { owner: short[1], repo: short[2], issue: short[3] ? Number(short[3]) : undefined };
 }
