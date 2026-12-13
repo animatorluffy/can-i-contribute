@@ -231,7 +231,7 @@ Then ask your AI tool something like *"Check whether I can contribute to OWNER/R
 | **• Yes, but there is too little recent history to judge** | Fewer than 5 recent pull requests came from outsiders. |
 | **✗ No** | Only the project's team can open pull requests, pull requests are turned off, or the project is archived (read-only). Pick another project. |
 
-It looks at the 100 pull requests that were closed most recently, keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
+It looks at the 100 closed pull requests that were updated most recently (usually the ones closed most recently), keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
 
 **Verdict** (the project's AI rules):
 

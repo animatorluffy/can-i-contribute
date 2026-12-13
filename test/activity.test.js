@@ -66,3 +66,8 @@ test('a blocked project is "blocked" whatever its history says', () => {
   const result = openness({ settings: { ...open, pullRequestPolicy: 'collaborators_only' }, stats: outsideMergeStats(many(9, 10), NOW) });
   assert.deepEqual(result, { answer: 'blocked', reason: 'collaborators-only' });
 });
+
+test('the stats say how many closed pull requests were looked at', () => {
+  assert.equal(outsideMergeStats([]).looked, 0);
+  assert.equal(outsideMergeStats([{ author_association: 'MEMBER', user: { login: 'a' } }]).looked, 1);
+});

@@ -36,6 +36,18 @@ export function rateLimitMessage(res, hasToken) {
   return `GitHub rate limit reached: without a token, GitHub allows 60 requests an hour from your internet connection. ${when}\nTo get 5,000 an hour, set a GITHUB_TOKEN environment variable (see "Checking many projects" in the README).`;
 }
 
+// A 403 is not always a rate limit: an organization can require SSO approval
+// for the token, or the token may lack access. Returns null for rate limits.
+async function refusalMessage(res) {
+  if (res.headers?.get?.('x-github-sso')) {
+    return 'GitHub refused: this organization needs your GITHUB_TOKEN to be approved for SSO (single sign-on). Approve it in your GitHub token settings, or unset GITHUB_TOKEN.';
+  }
+  const body = await res.json().catch(() => null);
+  const message = typeof body?.message === 'string' ? body.message : '';
+  if (!message || /rate limit/i.test(message)) return null;
+  return `GitHub refused the request: ${message}`;
+}
+
 export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'can-i-contribute' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -43,7 +55,13 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   async function api(path) {
     const res = await fetchImpl(`${API}${path}`, { headers });
     if (res.status === 404) return null;
-    if (res.status === 403 || res.status === 429) throw new GitHubError(rateLimitMessage(res, Boolean(token)));
+    if (res.status === 401 && token) {
+      throw new GitHubError('GitHub did not accept your GITHUB_TOKEN (it may have expired). Make a new one, or unset GITHUB_TOKEN to run without it.');
+    }
+    if (res.status === 403 || res.status === 429) {
+      const refused = res.status === 403 ? await refusalMessage(res) : null;
+      throw new GitHubError(refused ?? rateLimitMessage(res, Boolean(token)));
+    }
     if (!res.ok) throw new GitHubError(`GitHub API error ${res.status} for ${path}`);
     return res.json();
   }
