@@ -6,6 +6,8 @@ import { buildChecklist } from './checklist.js';
 import { blockedReason, openness, outsideMergeStats } from './activity.js';
 import { findFreeIssues } from './find.js';
 import { findAgentTraps } from './traps.js';
+import { checkPullRequest } from './pr.js';
+import { serve } from './mcp.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -14,16 +16,22 @@ const HELP = `can-i-contribute ${version}
 Before you open a pull request, check whether a GitHub project takes
 pull requests from outsiders (and merges them), its AI rules, its
 contributor checklist (CLA, sign-off, branch, commit style...), and
-whether the issue is still free to work on.
+whether the issue is still free to work on. Give it your pull request
+to check it against those rules before a maintainer does.
 
 Usage:
   can-i-contribute <link to a GitHub project>   e.g. https://github.com/OWNER/REPO
   can-i-contribute <link to a GitHub issue>     also checks if the issue is free
   can-i-contribute OWNER/REPO --issue 123       same, with the issue number
+  can-i-contribute <link to a pull request>     check your PR against the project's rules
+  can-i-contribute OWNER/REPO --pr 45           same, with the pull request number
   can-i-contribute OWNER/REPO --find            list open issues nobody is working on yet
+  can-i-contribute --mcp                        agent mode: let AI coding tools run these checks
 
 Options:
   --issue <n>        check an issue too: its labels, and whether someone is already on it
+  --pr <n>           check a pull request: target branch, sign-off, commit style,
+                     CLA, PR template, AI disclosure, linked issue, changelog, tests
   --find             list free issues: no one assigned, no open pull request,
                      no one who offered to fix it (skipped if AI is banned
                      or the project takes no outside pull requests)
@@ -32,6 +40,9 @@ Options:
   --label <name>     with --find: only issues with this label, e.g. "help wanted"
   --json             print the result as JSON
   --fail-on-ban      exit with code 2 when AI help looks banned
+  --fail-on-problems with a pull request: exit with code 3 when a check fails
+  --mcp              run as an MCP server on stdin/stdout, for AI coding tools
+                     (Claude Code, Cursor, VS Code...); see the README
   -h, --help         show this help
   -v, --version      show the version
 
@@ -65,18 +76,24 @@ export function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--json') options.json = true;
     else if (arg === '--fail-on-ban') options.failOnBan = true;
+    else if (arg === '--fail-on-problems') options.failOnProblems = true;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else if (arg === '-v' || arg === '--version') options.version = true;
     else if (arg === '--find') options.find = true;
+    else if (arg === '--mcp') options.mcp = true;
     else if (arg === '--limit') options.limit = Number(argv[++i]);
     else if (arg.startsWith('--limit=')) options.limit = Number(arg.slice('--limit='.length));
     else if (arg === '--label') options.label = argv[++i];
     else if (arg.startsWith('--label=')) options.label = arg.slice('--label='.length);
+    else if (arg === '--pr') options.pr = Number(argv[++i]);
+    else if (arg.startsWith('--pr=')) options.pr = Number(arg.slice('--pr='.length));
     else if (arg === '--issue') options.issue = Number(argv[++i]);
     else if (arg.startsWith('--issue=')) options.issue = Number(arg.slice('--issue='.length));
+    else if (arg.startsWith('-')) (options.unknown ??= []).push(arg);
     else rest.push(arg);
   }
   options.target = rest[0];
+  if (rest.length > 1) options.extra = rest.slice(1);
   return options;
 }
 
@@ -287,6 +304,59 @@ function renderFind(result, paint) {
   return lines.join('\n');
 }
 
+const CHECK_MARK = {
+  pass: ['green', '✓'],
+  fail: ['red', '✗'],
+  warn: ['yellow', '!'],
+  manual: ['dim', '•'],
+};
+const PR_STATE = {
+  open: 'open',
+  draft: 'draft (not ready for review yet)',
+  merged: 'already merged',
+  closed: 'closed without merging',
+};
+
+function renderPull(result, paint) {
+  const pr = result.pullRequest;
+  const lines = [`${paint('bold', result.repo)}  ${paint('dim', result.url)}`, ''];
+  lines.push(`Pull request #${pr.number}: ${pr.title}`);
+  const commits = pr.commits === 1 ? '1 commit' : `${pr.commits} commits`;
+  lines.push(paint('dim', `  by @${pr.author}, into \`${pr.base}\`, ${commits}, ${PR_STATE[pr.state]}`));
+  const [color, label] = VERDICTS[result.verdict];
+  lines.push(`AI rules: ${paint(color, paint('bold', label))}`);
+  if (result.verdict === 'banned') lines.push(paint('red', '  ✗ If AI helped with this pull request, it breaks the project\'s rules. Run without the pull request to see why.'));
+  const traps = result.agentTraps.length;
+  if (traps) {
+    lines.push(paint('yellow', `  ! ${traps === 1 ? '1 line' : `${traps} lines`} aimed at AI tools. If AI helped, check that it did not add a file, word or phrase they ask for.`));
+  }
+
+  lines.push('', 'Your pull request against the project\'s rules:');
+  for (const check of pr.checks) {
+    const [markColor, mark] = CHECK_MARK[check.status];
+    lines.push(`  ${paint(markColor, mark)} ${paint('bold', check.label)}: ${check.summary}`);
+    for (const detail of check.details ?? []) lines.push(paint('dim', `      ${detail}`));
+    if (check.fix && check.status !== 'pass') lines.push(`      ${check.fix}`);
+    if (check.rule && check.status !== 'pass') {
+      const where = check.rule.sentence ? `${check.rule.file}: "${shorten(check.rule.sentence, 110)}"` : `found ${check.rule.file}`;
+      lines.push(paint('dim', `      ${where}`));
+    }
+  }
+
+  const { fail, warn, manual, pass } = pr.summary;
+  const parts = [
+    [fail, paint('red', `${fail} to fix`)],
+    [warn, paint('yellow', `${warn} to look at`)],
+    [manual, `${manual} to check yourself`],
+    [pass, paint('green', `${pass} OK`)],
+  ].filter(([n]) => n > 0).map(([, text]) => text);
+  lines.push('', `Result: ${parts.join(', ')}.`);
+  if (pr.state === 'merged' || pr.state === 'closed') lines.push(paint('dim', 'This pull request is no longer open, so this is only for reference.'));
+  lines.push('', paint('dim', `Checked: ${result.checked.length ? result.checked.join(', ') : 'no contributing or AI policy files found'}`));
+  lines.push(paint('dim', 'This is an automatic guess from keywords. Always read the rules yourself.'));
+  return lines.join('\n');
+}
+
 function render(result, paint) {
   const lines = [];
   const [color, label] = VERDICTS[result.verdict];
@@ -350,12 +420,31 @@ function render(result, paint) {
 
 export async function run(
   argv,
-  { stdout = process.stdout, stderr = process.stderr, env = process.env, fetchImpl = globalThis.fetch, now = Date.now() } = {},
+  {
+    stdin = process.stdin,
+    stdout = process.stdout,
+    stderr = process.stderr,
+    env = process.env,
+    fetchImpl = globalThis.fetch,
+    now = Date.now(),
+  } = {},
 ) {
   const options = parseArgs(argv);
   if (options.version) {
     stdout.write(`${version}\n`);
     return 0;
+  }
+  if (options.mcp) {
+    // stdout carries the protocol, so anything else goes to stderr.
+    return serve({ input: stdin, output: stdout, runCli: run, version, env, fetchImpl, log: (text) => stderr.write(`${text}\n`) });
+  }
+  if (options.unknown) {
+    stderr.write(`Unknown option: ${options.unknown.join(', ')}. Run with --help to see the options.\n`);
+    return 1;
+  }
+  if (options.extra) {
+    stderr.write(`Give one project, issue or pull request; not sure what to do with: ${options.extra.join(' ')}\nPut quotes around a label with spaces, for example --label "help wanted".\n`);
+    return 1;
   }
   if (options.help || !options.target) {
     stdout.write(`${HELP}\n`);
@@ -368,8 +457,17 @@ export async function run(
     return 1;
   }
   const issueNumber = options.issue ?? target.issue;
-  if (options.find && issueNumber !== undefined) {
-    stderr.write('--find looks for issues in a whole project. Give a project link, not an issue.\n');
+  let pullNumber = options.pr ?? target.pull;
+  if (options.find && (issueNumber !== undefined || pullNumber !== undefined)) {
+    stderr.write('--find looks for issues in a whole project. Give a project link, not an issue or pull request.\n');
+    return 1;
+  }
+  if (issueNumber !== undefined && pullNumber !== undefined) {
+    stderr.write('Give an issue or a pull request, not both.\n');
+    return 1;
+  }
+  if (pullNumber !== undefined && !Number.isInteger(pullNumber)) {
+    stderr.write('--pr needs a number, for example --pr 45\n');
     return 1;
   }
   if (options.limit !== undefined && !(Number.isInteger(options.limit) && options.limit > 0)) {
@@ -383,8 +481,18 @@ export async function run(
 
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   const client = createClient({ token, fetchImpl });
+  const paint = painter(stdout.isTTY && !env.NO_COLOR);
   try {
     const { fullName, url, files, settings, ...repoInfo } = await client.collectPolicyFiles(target.owner, target.repo);
+    // owner/repo#12 can be a pull request: GitHub's issue API says so.
+    let rawIssue;
+    if (issueNumber !== undefined) {
+      rawIssue = await client.getIssue(target.owner, target.repo, issueNumber);
+      if (rawIssue.issue.pull_request) pullNumber = issueNumber;
+    }
+    if (pullNumber !== undefined) {
+      return await runPullCheck({ client, target, pullNumber, fullName, url, files, repoInfo, options, stdout, paint });
+    }
     const blocked = blockedReason(settings);
     const stats = blocked ? null : outsideMergeStats(await client.getRecentClosedPulls(target.owner, target.repo), now);
     const result = {
@@ -397,10 +505,7 @@ export async function run(
       checklist: buildChecklist(files, repoInfo),
       checked: files.map((f) => f.label),
     };
-    if (issueNumber !== undefined) {
-      const raw = await client.getIssue(target.owner, target.repo, issueNumber);
-      result.issue = checkIssueStatus({ ...raw, repoFullName: fullName });
-    }
+    if (rawIssue) result.issue = checkIssueStatus({ ...rawIssue, repoFullName: fullName });
 
     if (options.find) {
       const stopped = blocked ? 'blocked' : result.verdict === 'banned' ? 'banned' : null;
@@ -418,7 +523,6 @@ export async function run(
           };
     }
 
-    const paint = painter(stdout.isTTY && !env.NO_COLOR);
     if (options.json) stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     else if (options.find) stdout.write(`${renderFind(result, paint)}\n`);
     else stdout.write(`${render(result, paint)}\n`);
@@ -433,3 +537,29 @@ export async function run(
   }
 }
 
+
+async function runPullCheck({ client, target, pullNumber, fullName, url, files, repoInfo, options, stdout, paint }) {
+  const checklist = buildChecklist(files, repoInfo);
+  const has = (id) => checklist.some((item) => item.id === id);
+  const pr = await client.getPull(target.owner, target.repo, pullNumber);
+  const details = await client.getPullDetails(target.owner, target.repo, pr, {
+    files: has('changelog') || has('tests'),
+    checks: has('cla') || has('sign-off'),
+  });
+  const policy = analyze(files);
+  const template = files.find((f) => /pull_request_template/i.test(f.path));
+  const result = {
+    repo: fullName,
+    url,
+    ...policy,
+    agentTraps: findAgentTraps(files),
+    checklist,
+    checked: files.map((f) => f.label),
+    pullRequest: checkPullRequest({ pr, ...details, checklist, policy, templateText: template ? template.text : null }),
+  };
+  if (options.json) stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else stdout.write(`${renderPull(result, paint)}\n`);
+  if (options.failOnBan && result.verdict === 'banned') return 2;
+  if (options.failOnProblems && result.pullRequest.summary.fail > 0) return 3;
+  return 0;
+}

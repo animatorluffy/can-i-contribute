@@ -1,9 +1,9 @@
 const API = 'https://api.github.com';
 
 const WANTED = {
-  '': ['contributing.md', 'contributing', 'agents.md', 'claude.md', 'gemini.md', 'ai_policy.md', 'ai-policy.md', 'ai.md'],
+  '': ['contributing.md', 'contributing', 'agents.md', 'claude.md', 'gemini.md', 'ai_policy.md', 'ai-policy.md', 'ai.md', 'pull_request_template.md'],
   '.github': ['contributing.md', 'ai_policy.md', 'ai-policy.md', 'copilot-instructions.md', 'pull_request_template.md'],
-  docs: ['contributing.md', 'ai_policy.md', 'ai-policy.md'],
+  docs: ['contributing.md', 'ai_policy.md', 'ai-policy.md', 'pull_request_template.md'],
 };
 const ORG_WANTED = ['ai_policy.md', 'ai-policy.md'];
 
@@ -11,11 +11,15 @@ export class GitHubError extends Error {}
 
 export function parseTarget(input) {
   const text = String(input ?? '').trim();
-  const match =
-    text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:issues|pull)\/(\d+))?\/?(?:[?#].*)?$/i) ??
-    text.match(/^([\w.-]+)\/([\w.-]+?)(?:#(\d+))?$/);
-  if (!match) return null;
-  return { owner: match[1], repo: match[2], issue: match[3] ? Number(match[3]) : undefined };
+  const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?)?\/?(?:[?#].*)?$/i);
+  if (url) {
+    const [, owner, repo, kind, number] = url;
+    if (kind?.toLowerCase() === 'pull') return { owner, repo, pull: Number(number) };
+    return { owner, repo, issue: number ? Number(number) : undefined };
+  }
+  const short = text.match(/^([\w.-]+)\/([\w.-]+?)(?:#(\d+))?$/);
+  if (!short) return null;
+  return { owner: short[1], repo: short[2], issue: short[3] ? Number(short[3]) : undefined };
 }
 
 // GitHub says in a header when the limit resets (seconds since 1970).
@@ -154,5 +158,29 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
     return found && Array.isArray(found.items) ? { total: found.total_count ?? found.items.length, items: found.items } : null;
   }
 
-  return { collectPolicyFiles, getIssue, getIssueDetails, getRecentClosedPulls, listOpenIssues, searchUnclaimedIssues };
+  async function getPull(owner, repo, number) {
+    const pr = await api(`/repos/${owner}/${repo}/pulls/${number}`);
+    if (!pr) throw new GitHubError(`Pull request #${number} not found in ${owner}/${repo}.`);
+    return pr;
+  }
+
+  // What the PR check needs besides the PR itself: its commits, the files it
+  // changes, and the checks GitHub ran on its last commit (CLA and DCO bots).
+  async function getPullDetails(owner, repo, pr, { files = true, checks = true } = {}) {
+    const sha = pr.head?.sha;
+    const [commits, changed, status, runs] = await Promise.all([
+      api(`/repos/${owner}/${repo}/pulls/${pr.number}/commits?per_page=100`),
+      files ? api(`/repos/${owner}/${repo}/pulls/${pr.number}/files?per_page=100`) : null,
+      checks && sha ? api(`/repos/${owner}/${repo}/commits/${sha}/status`) : null,
+      checks && sha ? api(`/repos/${owner}/${repo}/commits/${sha}/check-runs?per_page=100`) : null,
+    ]);
+    return {
+      commits: Array.isArray(commits) ? commits : [],
+      changedFiles: Array.isArray(changed) ? changed.map((f) => f.filename) : null,
+      statuses: Array.isArray(status?.statuses) ? status.statuses : [],
+      checkRuns: Array.isArray(runs?.check_runs) ? runs.check_runs : [],
+    };
+  }
+
+  return { getPull, getPullDetails, collectPolicyFiles, getIssue, getIssueDetails, getRecentClosedPulls, listOpenIssues, searchUnclaimedIssues };
 }
