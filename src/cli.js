@@ -89,9 +89,11 @@ export function parseArgs(argv) {
     else if (arg.startsWith('--pr=')) options.pr = Number(arg.slice('--pr='.length));
     else if (arg === '--issue') options.issue = Number(argv[++i]);
     else if (arg.startsWith('--issue=')) options.issue = Number(arg.slice('--issue='.length));
+    else if (arg.startsWith('-')) (options.unknown ??= []).push(arg);
     else rest.push(arg);
   }
   options.target = rest[0];
+  if (rest.length > 1) options.extra = rest.slice(1);
   return options;
 }
 
@@ -435,6 +437,14 @@ export async function run(
   if (options.mcp) {
     // stdout carries the protocol, so anything else goes to stderr.
     return serve({ input: stdin, output: stdout, runCli: run, version, env, fetchImpl, log: (text) => stderr.write(`${text}\n`) });
+  }
+  if (options.unknown) {
+    stderr.write(`Unknown option: ${options.unknown.join(', ')}. Run with --help to see the options.\n`);
+    return 1;
+  }
+  if (options.extra) {
+    stderr.write(`Give one project, issue or pull request; not sure what to do with: ${options.extra.join(' ')}\nPut quotes around a label with spaces, for example --label "help wanted".\n`);
+    return 1;
   }
   if (options.help || !options.target) {
     stdout.write(`${HELP}\n`);

@@ -196,3 +196,12 @@ test('run says nothing about AI traps when there are none', async () => {
   await run(['demo/app'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(banningRepo) });
   assert.doesNotMatch(out.read(), /aimed at AI tools/);
 });
+
+test('unknown options and extra words are errors, not silently ignored', async () => {
+  const typo = capture();
+  assert.equal(await run(['demo/app', '--isue', '3'], { stdout: typo.stream, stderr: typo.stream }), 1);
+  assert.match(typo.read(), /Unknown option: --isue\. Run with --help/);
+  const extra = capture();
+  assert.equal(await run(['demo/app', '--find', '--label', 'help', 'wanted'], { stdout: extra.stream, stderr: extra.stream }), 1);
+  assert.match(extra.read(), /not sure what to do with: wanted/);
+});
