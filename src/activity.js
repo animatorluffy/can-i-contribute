@@ -38,6 +38,7 @@ export function outsideMergeStats(pulls, now = Date.now()) {
   const merged = outside.filter((pr) => pr.merged_at);
   const lastMergedAt = merged.map((pr) => pr.merged_at).sort().at(-1) ?? null;
   return {
+    looked: pulls.length,
     closed: outside.length,
     merged: merged.length,
     rate: outside.length ? merged.length / outside.length : null,

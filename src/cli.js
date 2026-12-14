@@ -150,7 +150,9 @@ function renderOpenness(open, paint) {
     return lines;
   }
   if (stats.closed === 0) {
-    lines.push(paint('dim', '  None of its 100 most recently closed pull requests came from outsiders.'));
+    const looked = stats.looked ?? 100;
+    const which = looked === 1 ? 'its only closed pull request' : `the ${looked} closed pull requests updated most recently`;
+    lines.push(paint('dim', looked === 0 ? '  It has no closed pull requests yet.' : `  None of ${which} came from outsiders.`));
     return lines;
   }
   const percent = Math.round(stats.rate * 100);

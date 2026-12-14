@@ -8,12 +8,20 @@ const BAN_PATTERNS = [
   /\b(?:forbidden|prohibited|banned|disallowed|not allowed|not accepted|not acceptable|unacceptable|not permitted|(?:will|do|does) not accept|won't accept|don't accept|closed automatically|auto-closed|will be rejected)\b/i,
   /^\W*no\s+(?:[\w-]+\s+){0,3}?(?:PRs?|pull requests?|contributions?|code|patches|submissions?)\b/i,
   /^\W*no\s+(?:[\w-]+\s+){0,4}?(?:is|are|will be)\s+(?:allowed|permitted|accepted|welcome)\b/i,
+  /\b(?:not|never) (?:be )?welcome\b|\bwill be (?:closed|rejected|deleted|removed)\b/i,
 ];
+// A ban on AI agents only ("pull requests from AI agents are closed") still
+// leaves other AI help, like autocomplete, allowed.
+const AGENTS = /\b(?:AI |coding |autonomous )agents?\b/gi;
+const onlyAgents = (sentence) => AGENTS.test(sentence) && !mentionsAI(sentence.replace(AGENTS, ' '));
 
 const ALLOW =
   /\b(?:welcomes?|welcomed|acceptable|allowed|allows?|permitted|permits?|encouraged|is fine|are fine|is ok(?:ay)?|feel free to use|you (?:may|can) use)\b/i;
 const LIMITED_KIND =
-  /\b(?:unless|unreviewed|unchecked|unverified|fully automat\w*|automated|farms?|mass|bulk|bursts?|large|blobs?|vibe|prompt[- ]dump\w*|on (?:your|its|their) own|low[- ]effort|spam\w*|media|images?|art(?:work)?|videos?|audio|illustrations?|logos?)\b|\bwithout (?:\w+ ){0,2}(?:review\w*|oversight|check\w*|understanding|testing|tests|human)\b/i;
+  /\b(?:unless|unreviewed|unchecked|unverified|fully automat\w*|automated|farms?|mass|bulk|bursts?|large|blobs?|vibe|prompt[- ]dump\w*|on (?:your|its|their) own|low[- ]effort|spam\w*|media|images?|art(?:work)?|videos?|audio|illustrations?|logos?|(?:entirely|wholly|solely|purely|completely|fully) (?:\w+ )?(?:by|with|from)|descriptions?|commit messages?)\b|(?<!(?:closed|rejected|removed|deleted) )\bwithout (?:\w+ ){0,2}(?:review\w*|oversight|check\w*|understanding|testing|tests|human)\b|\b(?:not|never) (?:been |yet )?(?:reviewed|checked|tested|verified|read|understood)\b/i;
+// "AI is not banned", "there is no rule against AI": not a ban at all.
+const NOT_BANNED =
+  /\b(?:not|never|n't)\s+(?:be\s+)?(?:prohibited|banned|forbidden|disallowed)\b|\bno (?:rule|policy|ban) (?:against|on)\b|\b(?:do|does|will)(?: not|n't) (?:ban|prohibit|forbid|disallow)\b/i;
 const BEGINNER = /good[\s-]first[\s-]issues?|beginner|first[\s-]timers?/i;
 const DISCLOSE =
   /\b(?:disclos\w*|declare|assisted-by|transparent|to which degree)\b|\b(?:mention|state|note)\b.*\b(?:PR|pull request|description|commit)\b/i;
@@ -103,10 +111,12 @@ export function classifySentence(sentence, { aiFile = false, aiSection = false }
   // "If you can't explain your change, do not contribute" asks you to
   // understand your code. It does not ban AI help.
   if (IF_YOU_CANNOT_UNDERSTAND.test(sentence)) return 'understand';
+  // "AI is not banned" is not a ban, unless the rest of the sentence bans something.
+  if (ai && NOT_BANNED.test(sentence) && !BAN_PATTERNS.some((p) => p.test(sentence.replace(NOT_BANNED, ' ')))) return 'allow';
   if (relevantAction && BAN_PATTERNS.some((pattern) => pattern.test(sentence))) {
     if (BEGINNER.test(sentence)) return 'beginner-ban';
     if (!ai && !aiSection) return null;
-    return LIMITED_KIND.test(sentence) ? 'limit' : 'ban';
+    return LIMITED_KIND.test(sentence) || onlyAgents(sentence) ? 'limit' : 'ban';
   }
   if (ai && ALLOW.test(sentence)) return 'allow';
 
@@ -155,6 +165,9 @@ function decideVerdict(counts) {
     const limited = counts.ban > 0 || counts.limit > 0 || counts['beginner-ban'] > 0;
     return limited ? 'allowed-with-limits' : 'allowed';
   }
+  // A rule that limits some kinds of AI use ("do not submit unreviewed AI
+  // code") leaves the rest allowed, even when no sentence says "allowed".
+  if (counts.limit > 0 && counts.ban === 0) return 'allowed-with-limits';
   if (Object.values(counts).some((n) => n > 0)) return 'unclear';
   return 'no-policy';
 }

@@ -9,15 +9,17 @@ const ORG_WANTED = ['ai_policy.md', 'ai-policy.md'];
 
 export class GitHubError extends Error {}
 
+// Also accepts links copied from other pages of a project (a file, a branch,
+// the issue list), and reads them as the project itself.
 export function parseTarget(input) {
   const text = String(input ?? '').trim();
-  const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?)?\/?(?:[?#].*)?$/i);
+  const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?|\/(?!issues\/\d)(?:tree|blob|commits?|issues|pulls|actions|wiki|releases|labels|discussions)(?:\/[^?#]*)?)?\/?(?:[?#].*)?$/i);
   if (url) {
     const [, owner, repo, kind, number] = url;
     if (kind?.toLowerCase() === 'pull') return { owner, repo, pull: Number(number) };
     return { owner, repo, issue: number ? Number(number) : undefined };
   }
-  const short = text.match(/^([\w.-]+)\/([\w.-]+?)(?:#(\d+))?$/);
+  const short = text.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:#(\d+))?$/);
   if (!short) return null;
   return { owner: short[1], repo: short[2], issue: short[3] ? Number(short[3]) : undefined };
 }
@@ -36,6 +38,18 @@ export function rateLimitMessage(res, hasToken) {
   return `GitHub rate limit reached: without a token, GitHub allows 60 requests an hour from your internet connection. ${when}\nTo get 5,000 an hour, set a GITHUB_TOKEN environment variable (see "Checking many projects" in the README).`;
 }
 
+// A 403 is not always a rate limit: an organization can require SSO approval
+// for the token, or the token may lack access. Returns null for rate limits.
+async function refusalMessage(res) {
+  if (res.headers?.get?.('x-github-sso')) {
+    return 'GitHub refused: this organization needs your GITHUB_TOKEN to be approved for SSO (single sign-on). Approve it in your GitHub token settings, or unset GITHUB_TOKEN.';
+  }
+  const body = await res.json().catch(() => null);
+  const message = typeof body?.message === 'string' ? body.message : '';
+  if (!message || /rate limit/i.test(message)) return null;
+  return `GitHub refused the request: ${message}`;
+}
+
 export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'can-i-contribute' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -43,7 +57,13 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   async function api(path) {
     const res = await fetchImpl(`${API}${path}`, { headers });
     if (res.status === 404) return null;
-    if (res.status === 403 || res.status === 429) throw new GitHubError(rateLimitMessage(res, Boolean(token)));
+    if (res.status === 401 && token) {
+      throw new GitHubError('GitHub did not accept your GITHUB_TOKEN (it may have expired). Make a new one, or unset GITHUB_TOKEN to run without it.');
+    }
+    if (res.status === 403 || res.status === 429) {
+      const refused = res.status === 403 ? await refusalMessage(res) : null;
+      throw new GitHubError(refused ?? rateLimitMessage(res, Boolean(token)));
+    }
     if (!res.ok) throw new GitHubError(`GitHub API error ${res.status} for ${path}`);
     return res.json();
   }

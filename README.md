@@ -28,7 +28,7 @@ You need [Node.js](https://nodejs.org) 18 or newer. There is nothing else to ins
 npx can-i-contribute <paste the link here>
 ```
 
-- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist.
+- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist. A link to any page of the project works too, like a file or the issue list.
 - An **issue** link looks like `https://github.com/OWNER/REPO/issues/123`. You also find out whether that issue is free.
 - A **pull request** link looks like `https://github.com/OWNER/REPO/pull/45`. It checks your pull request against the project's rules (see [Check my PR](#check-my-pr)).
 - Add **`--find`** to a project link to get a list of open issues nobody is working on yet (see [Find free issues](#find-free-issues)).
@@ -231,7 +231,7 @@ Then ask your AI tool something like *"Check whether I can contribute to OWNER/R
 | **• Yes, but there is too little recent history to judge** | Fewer than 5 recent pull requests came from outsiders. |
 | **✗ No** | Only the project's team can open pull requests, pull requests are turned off, or the project is archived (read-only). Pick another project. |
 
-It looks at the 100 pull requests that were closed most recently, keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
+It looks at the 100 closed pull requests that were updated most recently (usually the ones closed most recently), keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
 
 **Verdict** (the project's AI rules):
 
