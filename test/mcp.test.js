@@ -18,7 +18,7 @@ const routes = {
     base: { ref: 'main' },
     head: { sha: 'abc' },
   },
-  [`${API}/repos/demo/app/pulls/45/commits?per_page=100`]: [],
+  [`${API}/repos/demo/app/pulls/45/commits?per_page=100&page=1`]: [],
 };
 const fetchImpl = async (url) => {
   const body = routes[url];

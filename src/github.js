@@ -54,22 +54,35 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'can-i-contribute' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  // No internet, DNS or proxy trouble: fetch throws a bare "fetch failed".
+  async function reach(url, options) {
+    try {
+      return await fetchImpl(url, options);
+    } catch {
+      const error = new GitHubError('Could not reach GitHub. Check your internet connection and try again.');
+      error.offline = true;
+      throw error;
+    }
+  }
+
   async function api(path) {
-    const res = await fetchImpl(`${API}${path}`, { headers });
+    const res = await reach(`${API}${path}`, { headers });
     if (res.status === 404) return null;
     if (res.status === 401 && token) {
       throw new GitHubError('GitHub did not accept your GITHUB_TOKEN (it may have expired). Make a new one, or unset GITHUB_TOKEN to run without it.');
     }
     if (res.status === 403 || res.status === 429) {
       const refused = res.status === 403 ? await refusalMessage(res) : null;
-      throw new GitHubError(refused ?? rateLimitMessage(res, Boolean(token)));
+      const error = new GitHubError(refused ?? rateLimitMessage(res, Boolean(token)));
+      error.rateLimited = !refused;
+      throw error;
     }
     if (!res.ok) throw new GitHubError(`GitHub API error ${res.status} for ${path}`);
     return res.json();
   }
 
   async function text(url) {
-    const res = await fetchImpl(url, { headers: { 'User-Agent': 'can-i-contribute' } });
+    const res = await reach(url, { headers: { 'User-Agent': 'can-i-contribute' } });
     if (!res.ok) throw new GitHubError(`Could not download ${url} (${res.status})`);
     return res.text();
   }
@@ -186,21 +199,32 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
 
   // What the PR check needs besides the PR itself: its commits, the files it
   // changes, and the checks GitHub ran on its last commit (CLA and DCO bots).
+  // One that GitHub refuses (a token without access to checks, a server error)
+  // makes that item "needs a look" instead of stopping the whole check; a rate
+  // limit or a lost connection still stops it.
   async function getPullDetails(owner, repo, pr, { files = true, checks = true } = {}) {
     const sha = pr.head?.sha;
+    const soft = (promise) =>
+      promise.catch((error) => {
+        if (!(error instanceof GitHubError) || error.rateLimited || error.offline) throw error;
+        return null;
+      });
+    const base = `/repos/${owner}/${repo}`;
     const [commits, changed, status, runs] = await Promise.all([
-      api(`/repos/${owner}/${repo}/pulls/${pr.number}/commits?per_page=100`),
-      files ? api(`/repos/${owner}/${repo}/pulls/${pr.number}/files?per_page=100`) : null,
-      checks && sha ? api(`/repos/${owner}/${repo}/commits/${sha}/status`) : null,
-      checks && sha ? api(`/repos/${owner}/${repo}/commits/${sha}/check-runs?per_page=100`) : null,
+      // GitHub lists at most 250 commits and 3,000 files for a pull request.
+      soft(apiPages(`${base}/pulls/${pr.number}/commits`, 3)),
+      files ? soft(apiPages(`${base}/pulls/${pr.number}/files`, 10)) : null,
+      checks && sha ? soft(api(`${base}/commits/${sha}/status`)) : null,
+      checks && sha ? soft(api(`${base}/commits/${sha}/check-runs?per_page=100`)) : null,
     ]);
     return {
       commits: Array.isArray(commits) ? commits : [],
-      changedFiles: Array.isArray(changed) ? changed.map((f) => f.filename) : null,
+      changedFiles: Array.isArray(changed) && changed.length ? changed.map((f) => f.filename) : null,
       statuses: Array.isArray(status?.statuses) ? status.statuses : [],
       checkRuns: Array.isArray(runs?.check_runs) ? runs.check_runs : [],
     };
   }
+
 
   return { getPull, getPullDetails, collectPolicyFiles, getIssue, getIssueDetails, getRecentClosedPulls, listOpenIssues, searchUnclaimedIssues };
 }

@@ -101,7 +101,7 @@ function checkTemplate(bodyLines, templateText) {
   return { status: 'warn', summary: 'The template is only partly filled in.', details };
 }
 
-function checkSignOff(commits) {
+function checkSignOff(commits, { hasMerges = false } = {}) {
   const missing = [];
   const mismatch = [];
   for (const c of commits) {
@@ -119,7 +119,10 @@ function checkSignOff(commits) {
       status: 'fail',
       summary: `${missing.length} of ${commits.length} ${commits.length === 1 ? 'commit has' : 'commits have'} no "Signed-off-by" line.`,
       details: list(missing),
-      fix: `Add it to every commit: git rebase --signoff HEAD~${commits.length}, then git push --force-with-lease.`,
+      // With merge commits in the branch, HEAD~N does not reach back to the first commit.
+      fix: hasMerges
+        ? 'Add it to every commit: git rebase --signoff onto the project\'s branch (for example git rebase --signoff upstream/main), then git push --force-with-lease.'
+        : `Add it to every commit: git rebase --signoff HEAD~${commits.length}, then git push --force-with-lease.`,
     };
   }
   if (mismatch.length) {
@@ -208,7 +211,7 @@ export function checkPullRequest({ pr, commits = [], changedFiles = null, status
 
   if (rule.has('sign-off')) {
     const dco = botChecks(DCO_CHECK, statuses, checkRuns);
-    const result = authored.length ? checkSignOff(authored) : { status: 'manual', summary: 'Could not read the commits.' };
+    const result = authored.length ? checkSignOff(authored, { hasMerges: authored.length < commits.length }) : { status: 'manual', summary: 'Could not read the commits.' };
     if (result.status === 'pass' && dco.some((c) => c.state === 'failure')) Object.assign(result, fromBots(dco, 'DCO'));
     add('sign-off', 'Signed-off commits', result);
   }
