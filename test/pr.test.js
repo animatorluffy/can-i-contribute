@@ -238,7 +238,7 @@ const repo = {
     base: { ref: 'main' },
     head: { sha: 'abc' },
   },
-  [`${API}/repos/demo/app/pulls/45/commits?per_page=100`]: [commit('1234567', 'Keep images')],
+  [`${API}/repos/demo/app/pulls/45/commits?per_page=100&page=1`]: [commit('1234567', 'Keep images')],
   [`${API}/repos/demo/app/commits/abc/status`]: { statuses: [] },
   [`${API}/repos/demo/app/commits/abc/check-runs?per_page=100`]: { check_runs: [] },
   [`${API}/repos/demo/app/issues/45`]: { number: 45, title: 'Keep images', pull_request: {} },
@@ -280,4 +280,41 @@ test('a missing pull request and bad flags give clear errors', async () => {
   assert.match(both.read(), /not both/);
   const find = capture();
   assert.equal(await run(['https://github.com/demo/app/pull/1', '--find'], { stdout: find.stream, stderr: find.stream }), 1);
+});
+
+test('a refused extra request does not stop the PR check, and offline gets a plain message', async () => {
+  const fake = fakeGitHub(repo);
+  const refusing = async (url) =>
+    url.includes('/check-runs') || url.includes('/status')
+      ? { ok: false, status: 403, headers: new Headers({ 'x-ratelimit-remaining': '4000' }), json: async () => ({ message: 'Resource not accessible by personal access token' }) }
+      : fake(url);
+  const out = capture();
+  assert.equal(await run(['demo/app#45', '--json'], { stdout: out.stream, stderr: out.stream, env: { GITHUB_TOKEN: 't' }, fetchImpl: refusing }), 0);
+  assert.equal(JSON.parse(out.read()).pullRequest.summary.fail, 2);
+
+  const offline = capture();
+  const fetchImpl = async () => {
+    throw new TypeError('fetch failed');
+  };
+  assert.equal(await run(['demo/app'], { stdout: offline.stream, stderr: offline.stream, env: {}, fetchImpl }), 1);
+  assert.match(offline.read(), /Could not reach GitHub/);
+});
+
+test('the sign-off fix does not count back past merge commits', () => {
+  const checklist = [{ id: 'sign-off', label: '', file: 'CONTRIBUTING.md', sentence: 'Sign off.' }];
+  const pr = { number: 1, title: 'x', body: '', base: { ref: 'main' }, head: { sha: 'a' } };
+  const plain = checkPullRequest({ pr, commits: [commit('1', 'a'), commit('2', 'b')], checklist });
+  assert.match(plain.checks.find((c) => c.id === 'sign-off').fix, /HEAD~2/);
+  const merged = checkPullRequest({ pr, commits: [commit('1', 'a'), commit('2', 'Merge main', 'sam@example.com', 2), commit('3', 'b')], checklist });
+  assert.match(merged.checks.find((c) => c.id === 'sign-off').fix, /upstream\/main/);
+});
+
+test('changed files are read past the first 100', async () => {
+  const routes = { ...repo };
+  routes['raw://c'] = 'Please add tests for your change.';
+  routes[`${API}/repos/demo/app/pulls/45/files?per_page=100&page=1`] = Array.from({ length: 100 }, (_, i) => ({ filename: `src/f${i}.js` }));
+  routes[`${API}/repos/demo/app/pulls/45/files?per_page=100&page=2`] = [{ filename: 'test/f.test.js' }];
+  const out = capture();
+  await run(['demo/app#45', '--json'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(routes) });
+  assert.equal(JSON.parse(out.read()).pullRequest.checks.find((c) => c.id === 'tests').status, 'pass');
 });

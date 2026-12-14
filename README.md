@@ -327,7 +327,7 @@ The variable only lasts until you close that terminal window. The token is only 
 
 ## Files it reads
 
-- The project's settings (whether outsiders can open pull requests) and its 100 most recently closed pull requests.
+- The project's settings (whether outsiders can open pull requests) and the 100 closed pull requests updated most recently.
 - In the repository: `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `AI_POLICY.md`, and the same names under `.github/` and `docs/`, plus `.github/copilot-instructions.md` and the pull request template (`pull_request_template.md` in the root, `.github/` or `docs/`).
 - In the organization's `.github` repository: `AI_POLICY.md`, and `CONTRIBUTING.md` when the repository has none.
 - The names (not the contents) of the files at the top of the repository and in `.github/workflows`, to spot CLA and DCO bots, `CLA.md`, `DCO` and `.changeset`.
@@ -337,7 +337,7 @@ The variable only lasts until you close that terminal window. The token is only 
 
 ## Limits
 
-This is an automatic guess based on keywords and sentence patterns, so it can be wrong. It can miss rules written in unusual words, rules on a website, or rules in other languages. It can also miss offers to fix an issue that are worded unusually, or that were made somewhere else, like a chat server, and checklist rules that live only in a project's website or wiki. The merge numbers only show recent history, and a project's habits can change. The pull request check only knows one commit style (Conventional Commits, like `fix: short description`), and reads at most 100 commits and 100 changed files. **Always read the policy yourself before opening a PR.** If it gets a project wrong, please [open an issue](https://github.com/animatorluffy/can-i-contribute/issues) with the repository name.
+This is an automatic guess based on keywords and sentence patterns, so it can be wrong. It can miss rules written in unusual words, rules on a website, or rules in other languages. It can also miss offers to fix an issue that are worded unusually, or that were made somewhere else, like a chat server, and checklist rules that live only in a project's website or wiki. The merge numbers only show recent history, and a project's habits can change. The pull request check only knows one commit style (Conventional Commits, like `fix: short description`), and reads at most 250 commits and 1,000 changed files. **Always read the policy yourself before opening a PR.** If it gets a project wrong, please [open an issue](https://github.com/animatorluffy/can-i-contribute/issues) with the repository name.
 
 ## See also
 
