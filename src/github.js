@@ -59,7 +59,9 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
     try {
       return await fetchImpl(url, options);
     } catch {
-      throw new GitHubError('Could not reach GitHub. Check your internet connection and try again.');
+      const error = new GitHubError('Could not reach GitHub. Check your internet connection and try again.');
+      error.offline = true;
+      throw error;
     }
   }
 
@@ -197,14 +199,14 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
 
   // What the PR check needs besides the PR itself: its commits, the files it
   // changes, and the checks GitHub ran on its last commit (CLA and DCO bots).
-  // Extra details for the PR check. One that GitHub refuses (a token without
-  // access to checks, a server error) makes that item "needs a look" instead of
-  // stopping the whole check; only a rate limit stops it.
+  // One that GitHub refuses (a token without access to checks, a server error)
+  // makes that item "needs a look" instead of stopping the whole check; a rate
+  // limit or a lost connection still stops it.
   async function getPullDetails(owner, repo, pr, { files = true, checks = true } = {}) {
     const sha = pr.head?.sha;
     const soft = (promise) =>
       promise.catch((error) => {
-        if (!(error instanceof GitHubError) || error.rateLimited) throw error;
+        if (!(error instanceof GitHubError) || error.rateLimited || error.offline) throw error;
         return null;
       });
     const base = `/repos/${owner}/${repo}`;

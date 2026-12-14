@@ -298,6 +298,15 @@ test('a refused extra request does not stop the PR check, and offline gets a pla
   };
   assert.equal(await run(['demo/app'], { stdout: offline.stream, stderr: offline.stream, env: {}, fetchImpl }), 1);
   assert.match(offline.read(), /Could not reach GitHub/);
+
+  // A connection lost after the PR itself loaded still stops with that message.
+  const dropping = async (url) => {
+    if (url.includes('/commits') || url.includes('/status') || url.includes('/check-runs')) throw new TypeError('fetch failed');
+    return fake(url);
+  };
+  const midway = capture();
+  assert.equal(await run(['demo/app#45'], { stdout: midway.stream, stderr: midway.stream, env: {}, fetchImpl: dropping }), 1);
+  assert.match(midway.read(), /Could not reach GitHub/);
 });
 
 test('the sign-off fix does not count back past merge commits', () => {
