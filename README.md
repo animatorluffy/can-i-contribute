@@ -18,6 +18,8 @@ AI coding tools (Claude Code, Cursor, VS Code...) can run the same checks themse
 
 > This package used to be called `ai-policy-check`. That old package still runs, but it is no longer updated and is missing the newer checks, so use `can-i-contribute`.
 
+![can-i-contribute checking the Super Productivity project: open to outside pull requests, AI rules, and a checklist before opening a PR](https://raw.githubusercontent.com/animatorluffy/can-i-contribute/main/docs/screenshot-check.png)
+
 > Already opened pull requests? [pr-scoreboard](https://www.npmjs.com/package/pr-scoreboard), by the same author, shows how many got merged and what each open one is waiting on.
 
 ## How to use it
@@ -94,6 +96,8 @@ Looking for something to work on? Give a project and add `--find`:
 ```sh
 npx can-i-contribute OWNER/REPO --find
 ```
+
+![can-i-contribute --find listing five free help-wanted issues in Super Productivity](https://raw.githubusercontent.com/animatorluffy/can-i-contribute/main/docs/screenshot-find.png)
 
 It lists open issues where no one is assigned, no open pull request mentions the issue, and no one has offered to fix it. For example (the project is made up):
 
