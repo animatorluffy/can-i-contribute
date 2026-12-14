@@ -1,5 +1,7 @@
 # can-i-contribute
 
+[![npm version](https://img.shields.io/npm/v/can-i-contribute)](https://www.npmjs.com/package/can-i-contribute) [![Tests](https://github.com/animatorluffy/can-i-contribute/actions/workflows/test.yml/badge.svg)](https://github.com/animatorluffy/can-i-contribute/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/npm/l/can-i-contribute)](LICENSE)
+
 Before you spend time on a pull request (PR: a change you send to someone else's project on GitHub), check the first four things below, or let it **find free issues** for you. After you open your pull request, check the fifth:
 
 1. **Will this project even take your pull request?** Some projects only let their own team open pull requests, and some rarely merge work from outsiders.
@@ -15,6 +17,8 @@ It only **reads** from GitHub. It never comments, changes or opens anything.
 AI coding tools (Claude Code, Cursor, VS Code...) can run the same checks themselves: see [Agent mode](#agent-mode-for-ai-coding-tools).
 
 > This package used to be called `ai-policy-check`. That old package still runs, but it is no longer updated and is missing the newer checks, so use `can-i-contribute`.
+
+> Already opened pull requests? [pr-scoreboard](https://www.npmjs.com/package/pr-scoreboard), by the same author, shows how many got merged and what each open one is waiting on.
 
 ## How to use it
 
