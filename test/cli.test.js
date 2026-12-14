@@ -12,7 +12,19 @@ test('parseTarget reads owner/repo, issue links and pull request links', () => {
     issue: 1656,
   });
   assert.deepEqual(parseTarget('github.com/ag2ai/faststream.git'), { owner: 'ag2ai', repo: 'faststream', issue: undefined });
-  assert.deepEqual(parseTarget('https://github.com/a/b/pull/7'), { owner: 'a', repo: 'b', issue: 7 });
+  assert.deepEqual(parseTarget('https://github.com/a/b/pull/7'), { owner: 'a', repo: 'b', pull: 7 });
+  assert.deepEqual(parseTarget('https://github.com/a/b/pull/7/files'), { owner: 'a', repo: 'b', pull: 7 });
+  for (const link of [
+    'https://github.com/a/b/tree/main',
+    'https://github.com/a/b/blob/main/CONTRIBUTING.md',
+    'https://github.com/a/b/issues',
+    'https://github.com/a/b/issues?q=is%3Aopen',
+    'https://github.com/a/b/pulls',
+    'a/b.git',
+  ]) {
+    assert.deepEqual(parseTarget(link), { owner: 'a', repo: 'b', issue: undefined }, link);
+  }
+  assert.equal(parseTarget('https://github.com/a/b/issues/5/extra/path'), null);
   assert.equal(parseTarget('not a repo'), null);
 });
 
@@ -194,4 +206,13 @@ test('run says nothing about AI traps when there are none', async () => {
   const out = capture();
   await run(['demo/app'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(banningRepo) });
   assert.doesNotMatch(out.read(), /aimed at AI tools/);
+});
+
+test('unknown options and extra words are errors, not silently ignored', async () => {
+  const typo = capture();
+  assert.equal(await run(['demo/app', '--isue', '3'], { stdout: typo.stream, stderr: typo.stream }), 1);
+  assert.match(typo.read(), /Unknown option: --isue\. Run with --help/);
+  const extra = capture();
+  assert.equal(await run(['demo/app', '--find', '--label', 'help', 'wanted'], { stdout: extra.stream, stderr: extra.stream }), 1);
+  assert.match(extra.read(), /not sure what to do with: wanted/);
 });

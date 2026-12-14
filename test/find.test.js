@@ -187,3 +187,18 @@ test('a rate limit error says when the limit resets', async () => {
   assert.equal(await run(['demo/app'], { stdout: out2.stream, stderr: out2.stream, env: {}, fetchImpl: slowDown }), 1);
   assert.match(out2.read(), /GitHub asked to slow down/);
 });
+
+test('a bad token and a refused request get their own messages, not "rate limit"', async () => {
+  const reply = (status, headers = {}, body = {}) => async () => ({ ok: false, status, headers: new Headers(headers), json: async () => body });
+  const cases = [
+    [reply(401), { GITHUB_TOKEN: 'old' }, /did not accept your GITHUB_TOKEN/],
+    [reply(403, { 'x-ratelimit-remaining': '4000', 'x-github-sso': 'required; url=https://github.com/orgs/x/sso' }), { GITHUB_TOKEN: 't' }, /approved for SSO/],
+    [reply(403, { 'x-ratelimit-remaining': '4000' }, { message: 'Resource not accessible by personal access token' }), { GITHUB_TOKEN: 't' }, /GitHub refused the request: Resource not accessible/],
+    [reply(403, { 'x-ratelimit-remaining': '4000' }, { message: 'You have exceeded a secondary rate limit.' }), { GITHUB_TOKEN: 't' }, /GitHub asked to slow down/],
+  ];
+  for (const [fetchImpl, env, expected] of cases) {
+    const out = capture();
+    assert.equal(await run(['demo/app'], { stdout: out.stream, stderr: out.stream, env, fetchImpl }), 1);
+    assert.match(out.read(), expected);
+  }
+});

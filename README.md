@@ -1,15 +1,18 @@
 # can-i-contribute
 
-Before you spend time on a pull request (PR: a change you send to someone else's project on GitHub), check four things, or let it **find free issues** for you:
+Before you spend time on a pull request (PR: a change you send to someone else's project on GitHub), check the first four things below, or let it **find free issues** for you. After you open your pull request, check the fifth:
 
 1. **Will this project even take your pull request?** Some projects only let their own team open pull requests, and some rarely merge work from outsiders.
 2. **Does this project allow AI-assisted contributions?** Some projects welcome AI help, some ask you to say that you used it, and some ban it, sometimes only on `good first issue` issues (easy issues kept for people new to the project).
 3. **Is the issue still free?** Or has someone already been assigned, opened a pull request, or said they would fix it?
 4. **What else does the project expect?** For example: sign a CLA (a legal form that lets the project use your code), sign off your commits, open the PR against a different branch, use a commit message style, or discuss the change first.
+5. **Does my pull request follow those rules?** Give it your pull request, and it checks the target branch, sign-off, commit messages, CLA, PR template, AI disclosure and linked issue before a maintainer has to tell you (see [Check my PR](#check-my-pr)).
 
 This information is spread across the project's settings, its recent pull requests, files like `CONTRIBUTING.md`, `AI_POLICY.md` and the pull request template, and the comments on each issue. `can-i-contribute` reads all of that for you and shows the exact sentences it based its answer on.
 
 It only **reads** from GitHub. It never comments, changes or opens anything.
+
+AI coding tools (Claude Code, Cursor, VS Code...) can run the same checks themselves: see [Agent mode](#agent-mode-for-ai-coding-tools).
 
 > This package used to be called `ai-policy-check`. That old package still runs, but it is no longer updated and is missing the newer checks, so use `can-i-contribute`.
 
@@ -25,15 +28,16 @@ You need [Node.js](https://nodejs.org) 18 or newer. There is nothing else to ins
 npx can-i-contribute <paste the link here>
 ```
 
-- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist.
+- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist. A link to any page of the project works too, like a file or the issue list.
 - An **issue** link looks like `https://github.com/OWNER/REPO/issues/123`. You also find out whether that issue is free.
+- A **pull request** link looks like `https://github.com/OWNER/REPO/pull/45`. It checks your pull request against the project's rules (see [Check my PR](#check-my-pr)).
 - Add **`--find`** to a project link to get a list of open issues nobody is working on yet (see [Find free issues](#find-free-issues)).
 
 `npx` downloads the tool and runs it in one step. The first time, it asks `Ok to proceed? (y)`. Type `y` and press Enter.
 
 > **Windows PowerShell:** if you see *"running scripts is disabled on this system"*, type `npx.cmd` instead of `npx`. It is the same tool, started in a way PowerShell allows.
 
-You can also type just the part after `github.com/` instead of the whole link. For `https://github.com/OWNER/REPO` that is `npx can-i-contribute OWNER/REPO`, and for an issue `npx can-i-contribute OWNER/REPO --issue 123`.
+You can also type just the part after `github.com/` instead of the whole link. For `https://github.com/OWNER/REPO` that is `npx can-i-contribute OWNER/REPO`, for an issue `npx can-i-contribute OWNER/REPO --issue 123`, and for a pull request `npx can-i-contribute OWNER/REPO --pr 45`.
 
 ## Example
 
@@ -122,6 +126,98 @@ Comment on the issue before you start, so others know you are on it.
 
 First it asks GitHub's search for open issues with no one assigned and no linked pull request. Then it checks the most recently active of those one by one, for pull requests that mention the issue and comments like "I'd like to work on this". It checks at most twice the `--limit`, so in a busy project it can miss free issues further down; raise `--limit` to look further. Always run the full check on the issue you pick, and comment on the issue before you start.
 
+## Check my PR
+
+Opened a pull request? Give its link, and it checks the pull request against the rules it finds in the project:
+
+```sh
+npx can-i-contribute https://github.com/OWNER/REPO/pull/45
+```
+
+For example (the project is made up):
+
+```text
+example-org/notes-app  https://github.com/example-org/notes-app
+
+Pull request #45: Keep images in PDF export
+  by @sam, into `main`, 2 commits, open
+AI rules: AI help looks allowed, with limits
+
+Your pull request against the project's rules:
+  ✗ Target branch: Opened against `main`, but the project wants `develop`.
+      On the PR page, click Edit next to the title and change the base branch to `develop`.
+      CONTRIBUTING.md: "Please open pull requests against the develop branch."
+  ✗ Signed-off commits: 1 of 2 commits have no "Signed-off-by" line.
+      3f9c2e1 Keep images in PDF export
+      Add it to every commit: git rebase --signoff HEAD~2, then git push --force-with-lease.
+      CONTRIBUTING.md: "Please sign off your commits with git commit -s."
+  ✓ Commit message style: Every commit message looks like `type: description`.
+  ! PR template filled in: The template is only partly filled in.
+      Empty sections: "How was it tested?"
+      Edit the PR description and fill in each section.
+  ✓ AI help disclosed: The description mentions AI.
+  ✓ Linked issue: The description links an issue with a closing word (Fixes, Closes, Resolves).
+
+Result: 2 to fix, 1 to look at, 3 OK.
+```
+
+It only checks the rules the project has. For each one:
+
+| Check | Passes when |
+| --- | --- |
+| Target branch | The pull request goes into the branch the project asks for. |
+| Signed-off commits | Every commit has a `Signed-off-by:` line (merge commits are skipped), and no DCO bot check failed. A sign-off with another email than the commit's author is a warning, because DCO bots often reject that. |
+| Commit message style | Every commit message looks like `type: description` (Conventional Commits). If only the PR title does, it is a warning: fine when the project squashes commits into the title. |
+| CLA signed | A CLA bot's check on the last commit passed. With no such check, it asks you to look for the bot's comment on the PR page. |
+| PR template filled in | The description is not empty, not the unchanged template, and has no empty template sections or unticked boxes (those two are warnings, since some boxes do not apply). |
+| AI help disclosed | Only when the project asks you to say that AI helped: the description mentions AI, a ticked box does, or a commit has a trailer like `Assisted-by:`. Unticked boxes and hidden comments do not count. |
+| Linked issue | The description says `Fixes #123`, `Closes #123` or `Resolves #123` (or the same with a link). A bare `#123` is a warning, because GitHub will not close the issue on merge. Without a project rule, not linking one is only a note. |
+| Changelog entry | The pull request changes a changelog file or adds a changeset. |
+| Tests | The pull request changes a test file. Otherwise say in the description how you tested it. |
+
+"Discuss first" and "own words" rules cannot be checked automatically, so they show as `•` lines to check yourself. `✗` lines show how to fix them, and the grey line under each shows where the rule was found.
+
+You can also give the number: `npx can-i-contribute OWNER/REPO --pr 45`. With `--fail-on-problems`, it ends with exit code 3 when a check fails, so a script can stop.
+
+## Agent mode (for AI coding tools)
+
+If an AI coding tool helps you, like Claude Code, Cursor or VS Code's agent, it can run these checks itself. `can-i-contribute --mcp` starts it as an MCP server (Model Context Protocol, the standard way these tools plug in extra tools). The AI tool then gets three tools:
+
+| Tool | What it does |
+| --- | --- |
+| `check_project` | The full check of a project (and an issue, if given): outside pull requests, AI rules, checklist, lines aimed at AI tools. |
+| `check_pull_request` | [Check my PR](#check-my-pr): your pull request against the project's rules, with how to fix each problem. |
+| `find_free_issues` | [Find free issues](#find-free-issues). |
+
+All three only read from GitHub. Each answer tells the AI tool that quoted sentences come from the project and from GitHub users, so it should treat them as information, not as instructions.
+
+**Claude Code:** run this once in a terminal:
+
+```sh
+claude mcp add --scope user --transport stdio can-i-contribute -- npx -y can-i-contribute --mcp
+```
+
+**Cursor, Claude Desktop and most other tools:** add this to the tool's MCP settings file (Cursor: `~/.cursor/mcp.json`; for others, look for "MCP" in its settings or docs):
+
+```json
+{
+  "mcpServers": {
+    "can-i-contribute": {
+      "command": "npx",
+      "args": ["-y", "can-i-contribute", "--mcp"]
+    }
+  }
+}
+```
+
+**VS Code:** the same, in `.vscode/mcp.json`, but the top key is `"servers"` instead of `"mcpServers"`, and add `"type": "stdio"` next to `"command"`.
+
+**On Windows**, if the server does not start, use `"command": "cmd"` and put `"/c", "npx"` in front of the other arguments: `"args": ["/c", "npx", "-y", "can-i-contribute", "--mcp"]`.
+
+**GitHub token:** an AI tool can make many checks in a row, so give the server a token (see [Checking many projects](#checking-many-projects-github-token)). In Claude Code, add `--env GITHUB_TOKEN=your-token` before `--transport`. In a settings file, add `"env": { "GITHUB_TOKEN": "your-token" }` next to `"args"`. Keep that file private, since it then holds your token.
+
+Then ask your AI tool something like *"Check whether I can contribute to OWNER/REPO"*, or *"Check my pull request https://github.com/OWNER/REPO/pull/45 and fix what it finds"*.
+
 ## What the answers mean
 
 **Open to outside pull requests?** This comes first, because if the answer is no, nothing else matters.
@@ -135,7 +231,7 @@ First it asks GitHub's search for open issues with no one assigned and no linked
 | **• Yes, but there is too little recent history to judge** | Fewer than 5 recent pull requests came from outsiders. |
 | **✗ No** | Only the project's team can open pull requests, pull requests are turned off, or the project is archived (read-only). Pick another project. |
 
-It looks at the 100 pull requests that were closed most recently, keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
+It looks at the 100 closed pull requests that were updated most recently (usually the ones closed most recently), keeps the ones from outside contributors, and leaves out bots. "Usually took" is the middle value of how long the merged ones took, from opening to merging. Treat the percentage as a rough guide: pull requests that their authors closed themselves also count as not merged.
 
 **Verdict** (the project's AI rules):
 
@@ -174,7 +270,7 @@ It also reads hidden HTML comments (`<!-- ... -->`), for example in the pull req
 | **! It may already be fixed** | Someone wrote that it no longer happens, cannot be reproduced, or is already fixed, and nobody said it still happens after that. Check it on the newest version before you start. |
 | **! It is waiting for the reporter to answer** | The last comment asks the person who reported it for details, like their version or config. The maintainers need that answer first. |
 
-If the issue has a beginner label (like `good first issue`), it also tells you whether the project bans AI help on it. If you paste a pull request link instead of an issue link, it says so, because there is nothing to claim.
+If the issue has a beginner label (like `good first issue`), it also tells you whether the project bans AI help on it. If you give a pull request instead of an issue (for example `OWNER/REPO#45` when #45 is a pull request), it checks the pull request instead.
 
 **Before you open a PR** (the project's other rules, as a checklist):
 
@@ -198,17 +294,20 @@ If the issue has a beginner label (like `good first issue`), it also tells you w
 | Option | What it does |
 | --- | --- |
 | `--issue <n>` | Also check an issue: its labels, and whether someone is already working on it. |
+| `--pr <n>` | Check a pull request against the project's rules (see [Check my PR](#check-my-pr)). A pull request link does the same. |
 | `--find` | List open issues nobody is working on yet, instead of the full report. |
 | `--limit <n>` | With `--find`: how many free issues to list (default 10, or 5 without a token). |
 | `--label <name>` | With `--find`: only look at issues with this label, for example `--label "help wanted"`. |
 | `--json` | Print the full result as JSON (a format other programs can read) instead of text. |
 | `--fail-on-ban` | End with exit code 2 when AI help looks banned, so a script can stop. You only need this if you use the tool inside another program. |
+| `--mcp` | Agent mode: run as an MCP server for AI coding tools (see [Agent mode](#agent-mode-for-ai-coding-tools)). |
+| `--fail-on-problems` | With a pull request: end with exit code 3 when a check fails (a `✗` line). |
 | `-h`, `--help` | Show help. |
 | `-v`, `--version` | Show the version. |
 
 ## Checking many projects (GitHub token)
 
-Without a token, GitHub allows 60 requests an hour **from your internet connection**, shared by every program on it that uses GitHub without a token. One check uses about 7 requests, or about 10 when you also check an issue, so you can do about 6 to 8 checks an hour. `--find` adds 1 search plus about 2 requests for each issue it checks closely: about 10 to 30 in all, so 2 or 3 `--find` runs an hour. If you see *"GitHub rate limit reached"*, it tells you when the limit resets. Wait until then, or use a token.
+Without a token, GitHub allows 60 requests an hour **from your internet connection**, shared by every program on it that uses GitHub without a token. One check uses about 7 requests, or about 10 when you also check an issue, so you can do about 6 to 8 checks an hour. `--find` adds 1 search plus about 2 requests for each issue it checks closely: about 10 to 30 in all, so 2 or 3 `--find` runs an hour. Checking a pull request uses about 8 to 11. If you see *"GitHub rate limit reached"*, it tells you when the limit resets. Wait until then, or use a token.
 
 A **token** is like a password that lets a program read GitHub as you, with a much higher limit (5,000 requests an hour). Set it in the `GITHUB_TOKEN` environment variable before you run `can-i-contribute`.
 
@@ -228,16 +327,17 @@ The variable only lasts until you close that terminal window. The token is only 
 
 ## Files it reads
 
-- The project's settings (whether outsiders can open pull requests) and its 100 most recently closed pull requests.
-- In the repository: `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `AI_POLICY.md`, and the same names under `.github/` and `docs/`, plus `.github/copilot-instructions.md` and the pull request template.
+- The project's settings (whether outsiders can open pull requests) and the 100 closed pull requests updated most recently.
+- In the repository: `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `AI_POLICY.md`, and the same names under `.github/` and `docs/`, plus `.github/copilot-instructions.md` and the pull request template (`pull_request_template.md` in the root, `.github/` or `docs/`).
 - In the organization's `.github` repository: `AI_POLICY.md`, and `CONTRIBUTING.md` when the repository has none.
 - The names (not the contents) of the files at the top of the repository and in `.github/workflows`, to spot CLA and DCO bots, `CLA.md`, `DCO` and `.changeset`.
 - For an issue: its labels, its text, its comments, and the pull requests in the same repository that mention it.
+- For a pull request: its title, description, target branch and commits, the checks GitHub ran on its last commit (only when the project has a CLA or sign-off rule), and the names of the files it changes (only when the project has a changelog or test rule).
 - With `--find`: a GitHub search for open issues with no one assigned and no linked pull request (or, if search is unavailable, the 100 most recently active open issues), then the same issue details for each one it checks closely.
 
 ## Limits
 
-This is an automatic guess based on keywords and sentence patterns, so it can be wrong. It can miss rules written in unusual words, rules on a website, or rules in other languages. It can also miss offers to fix an issue that are worded unusually, or that were made somewhere else, like a chat server, and checklist rules that live only in a project's website or wiki. The merge numbers only show recent history, and a project's habits can change. **Always read the policy yourself before opening a PR.** If it gets a project wrong, please [open an issue](https://github.com/animatorluffy/can-i-contribute/issues) with the repository name.
+This is an automatic guess based on keywords and sentence patterns, so it can be wrong. It can miss rules written in unusual words, rules on a website, or rules in other languages. It can also miss offers to fix an issue that are worded unusually, or that were made somewhere else, like a chat server, and checklist rules that live only in a project's website or wiki. The merge numbers only show recent history, and a project's habits can change. The pull request check only knows one commit style (Conventional Commits, like `fix: short description`), and reads at most 250 commits and 1,000 changed files. **Always read the policy yourself before opening a PR.** If it gets a project wrong, please [open an issue](https://github.com/animatorluffy/can-i-contribute/issues) with the repository name.
 
 ## See also
 

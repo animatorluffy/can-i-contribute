@@ -29,7 +29,7 @@ const RULES = [
       if (!m) return null;
       const branch = m[1];
       if (defaultBranch && branch.toLowerCase() === defaultBranch.toLowerCase()) return null;
-      if (/^(?:default|main|master|same|correct|right|your|a|an|feature|new|own)$/i.test(branch)) return null;
+      if (/^(?:default|main|master|same|correct|right|your|a|an|feature|new|own|that|this|which|its|their|appropriate|relevant|release|base|target|upstream)$/i.test(branch)) return null;
       return { branch, defaultBranch };
     },
   },
@@ -37,6 +37,8 @@ const RULES = [
     id: 'commit-style',
     label: () => 'Use the commit message style the project asks for, usually like `fix: short description`.',
     match: (s) =>
+      // "SHOULD NOT use Conventional Commits" is a rule too, but the opposite one.
+      !/\b(?:not|never|don'?t|avoid)\b[^.]{0,40}\bconventional[- ]commits?\b/i.test(s) &&
       /\bconventional[- ]commits?\b|\bconventionalcommits\.org\b|\bangular commit\b|\bcommit message (?:format|convention|style|guidelines?)\b|\btype\(scope\): ?\w/i.test(
         s,
       ),
@@ -92,7 +94,9 @@ export function buildChecklist(files, { defaultBranch, rootNames = [], workflowN
     sentence && sentence.replace(/\|?\s*:?-{3,}:?\s*/g, ' ').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const add = (rule, sentence, file, data = {}) => {
     if (!found.has(rule.id)) {
-      found.set(rule.id, { id: rule.id, label: rule.label({ ...data, defaultBranch }), sentence: tidy(sentence), file });
+      const item = { id: rule.id, label: rule.label({ ...data, defaultBranch }), sentence: tidy(sentence), file };
+      if (data.branch) item.branch = data.branch;
+      found.set(rule.id, item);
     }
   };
 
