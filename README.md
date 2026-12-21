@@ -1,5 +1,7 @@
 # can-i-contribute
 
+[![npm version](https://img.shields.io/npm/v/can-i-contribute)](https://www.npmjs.com/package/can-i-contribute) [![Tests](https://github.com/animatorluffy/can-i-contribute/actions/workflows/test.yml/badge.svg)](https://github.com/animatorluffy/can-i-contribute/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/npm/l/can-i-contribute)](LICENSE)
+
 Before you spend time on a pull request (PR: a change you send to someone else's project on GitHub), check the first four things below, or let it **find free issues** for you. After you open your pull request, check the fifth:
 
 1. **Will this project even take your pull request?** Some projects only let their own team open pull requests, and some rarely merge work from outsiders.
@@ -15,6 +17,10 @@ It only **reads** from GitHub. It never comments, changes or opens anything.
 AI coding tools (Claude Code, Cursor, VS Code...) can run the same checks themselves: see [Agent mode](#agent-mode-for-ai-coding-tools).
 
 > This package used to be called `ai-policy-check`. That old package still runs, but it is no longer updated and is missing the newer checks, so use `can-i-contribute`.
+
+![can-i-contribute checking the Super Productivity project: open to outside pull requests, AI rules, and a checklist before opening a PR](https://raw.githubusercontent.com/animatorluffy/can-i-contribute/main/docs/screenshot-check.png)
+
+> Already opened pull requests? [pr-scoreboard](https://www.npmjs.com/package/pr-scoreboard), by the same author, shows how many got merged and what each open one is waiting on.
 
 ## How to use it
 
@@ -92,6 +98,8 @@ Looking for something to work on? Give a project and add `--find`:
 ```sh
 npx can-i-contribute OWNER/REPO --find
 ```
+
+![can-i-contribute --find listing five free help-wanted issues in Super Productivity](https://raw.githubusercontent.com/animatorluffy/can-i-contribute/main/docs/screenshot-find.png)
 
 It lists open issues where no one is assigned, no open pull request mentions the issue, and no one has offered to fix it. For example (the project is made up):
 
