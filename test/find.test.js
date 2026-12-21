@@ -202,3 +202,15 @@ test('a bad token and a refused request get their own messages, not "rate limit"
     assert.match(out.read(), expected);
   }
 });
+
+test('--find with a label nothing matches says to check the label name', async () => {
+  const q = encodeURIComponent('repo:demo/app is:issue is:open no:assignee -linked:pr label:"bugg"');
+  const routes = {
+    ...repo('You may use AI tools.'),
+    [`${API}/search/issues?q=${q}&sort=updated&order=desc&per_page=100`]: { total_count: 0, items: [] },
+  };
+  const out = capture();
+  await run(['demo/app', '--find', '--label', 'bugg'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(routes), now: NOW });
+  assert.match(out.read(), /No open issue with the label "bugg" is free of an assignee and a linked pull request\. Check the label's exact name \(labels: https:\/\/github\.com\/demo\/app\/labels\)\./);
+  assert.doesNotMatch(out.read(), /checked the 0/);
+});

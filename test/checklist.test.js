@@ -109,3 +109,20 @@ test('"against that branch" and "do not use Conventional Commits" are not rules 
   );
   assert.deepEqual(ids(list), []);
 });
+
+test('release steps and commit examples are not read as the branch to target', () => {
+  const text = [
+    'Example history: Merge origin/main into PR branch.',
+    'This will create a backport PR against the 1.2.x branch.',
+    'Land fixes on main first, then cherry-pick them into a patch PR against the maintenance branch.',
+    'Open your pull request against the maintenance branch for patch releases.',
+  ].join('\n\n');
+  assert.deepEqual(ids(buildChecklist([file('CONTRIBUTING.md', text)], { defaultBranch: 'main' })), []);
+  const real = buildChecklist([file('CONTRIBUTING.md', 'Please open pull requests against the develop branch.')], { defaultBranch: 'main' });
+  assert.equal(real[0].label, 'Open your PR against the `develop` branch, not `main`.');
+});
+
+test('"pull requests without a ticket will be closed" means discuss first', () => {
+  const text = 'Non-trivial pull requests without Trac tickets will be closed!';
+  assert.deepEqual(ids(buildChecklist([file('CONTRIBUTING.rst', text)])), ['discuss-first']);
+});
