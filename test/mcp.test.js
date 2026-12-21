@@ -58,6 +58,16 @@ test('initialize, tools/list, ping and unknown methods', async () => {
   assert.equal((await handleMessage({ id: 6, method: 'ping' }, ctx)).error.code, -32600);
 });
 
+test('a batch, null or a bare value gets an error reply instead of silence', async () => {
+  for (const message of [[{ jsonrpc: '2.0', id: 1, method: 'ping' }], null, 42, 'ping', true]) {
+    const res = await handleMessage(message, ctx);
+    assert.equal(res?.id, null, JSON.stringify(message));
+    assert.equal(res.error.code, -32600);
+  }
+  const odd = await handleMessage({ jsonrpc: '2.0', id: {}, method: 'ping' }, ctx);
+  assert.deepEqual([odd.id, odd.error.code], [null, -32600]);
+});
+
 test('check_pull_request returns the PR check as plain text', async () => {
   const res = await call(7, 'check_pull_request', { repo: 'https://github.com/demo/app/pull/45' });
   assert.equal(res.result.isError, false);

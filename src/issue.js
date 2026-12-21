@@ -2,6 +2,8 @@
 // assigned, is there an open pull request for it, or did someone say they
 // would fix it?
 
+import { stripComments } from './markdown.js';
+
 const WHO = String.raw`(?:i'?d|i would|i'?ll|i will|i want to|i wanna|i can|let me|i'?m going to|i am going to|i'?m gonna|happy to|glad to|i'?m happy to|i am happy to)`;
 const HOW = String.raw`(?:like to |love to |be happy to |be glad to |try to )?`;
 const DO = String.raw`(?:work on|pick (?:this|it) up|pick up (?:this|it)|take (?:this|it)(?! (?:a|into))|take (?:this|it) on|tackle|fix (?:this|it)|handle (?:this|it)|grab (?:this|it)|(?:open|send|submit|raise|make|create|put up) (?:a |the )?(?:pr|pull request|fix|patch))`;
@@ -15,12 +17,21 @@ const CLAIM = new RegExp(
     String.raw`\b(?:i'?m|i am) (?:currently |already |now )?(?:working on (?:this|it|a fix|a pr|a patch)|on it)\b`,
     String.raw`\b(?:i'?ve|i have) (?:already )?(?:started|begun|been) (?:to |on |working on )?(?:organi[sz]e |prepare |preparing |write |writing |work on |put together )?(?:a |the )?(?:fix|pr|pull request|patch)\b`,
     String.raw`^\[x\].*\b(?:willing|submit|open a|send a|work on|fix|implement|contribute)\b`,
+    // "I'm interested in working on this", "I would like to contribute to this issue"
+    String.raw`\b(?:i'?m|i am) (?:very |really |also )?interested in (?:working on|taking|fixing|tackling|contributing to|picking up|this issue|this one|it)\b`,
+    String.raw`\b${WHO}\s+${HOW}(?:contribute to (?:this|it)|give (?:this|it) a (?:try|shot|go)|try to fix|take a (?:crack|stab|shot) at)\b`,
+    String.raw`\b(?:can|could|may) i (?:please )?get (?:this|it) assigned\b|\bmind if i (?:take|work on|pick|tackle|grab|try)\b`,
+    // Short ones that only mean a claim when they are the whole sentence.
+    String.raw`^(?:(?:i'?m |i am )?(?:working on (?:this|it)|on it|taking (?:this|it)(?: one)?|claiming (?:this|it)(?: issue)?)|dibs|[\/.]?take)[.!]*$`,
+    String.raw`^(?:a |my )?pr (?:is )?(?:incoming|coming(?: soon| up)?|on (?:the|its) way)\b`,
+    String.raw`\b(?:i'?ve|i have) (?:a |the )?(?:fix|patch|pr|pull request) (?:almost |nearly )?(?:ready|in progress|locally)\b`,
+    String.raw`\bi (?:started|began|have started|'ve started) (?:working on|on|to work on) (?:this|it|a fix)\b`,
   ].join('|'),
   'i',
 );
 
 const RELEASE =
-  /\b(?:no longer|not (?:going to|able to) (?:work|fix|finish)|can'?t (?:work on|finish|continue)|cannot (?:work on|finish|continue)|won'?t be able to|feel free to (?:take|pick|grab|work)|someone else can|anyone (?:else )?can (?:take|pick)|go ahead and take|unassign me|dropping this|giving up on)\b/i;
+  /\b(?:no longer|not (?:going to|able to) (?:work|fix|finish)|can'?t (?:work on|finish|continue)|cannot (?:work on|finish|continue)|won'?t be able to|feel free to (?:take|pick|grab|work)|someone else can|anyone (?:else )?can (?:take|pick)|go ahead and take|unassign me|unassign(?:ing)? myself|dropping this|giving up on|not working on (?:this|it) any ?more)\b/i;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -50,7 +61,7 @@ export const isBot = (user) => !user || user.type === 'Bot' || /\[bot\]$/i.test(
 function ownLines(markdown) {
   const lines = [];
   let fence = false;
-  for (const raw of String(markdown ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const raw of stripComments(String(markdown ?? '').replace(/\r\n?/g, '\n')).split('\n')) {
     if (/^\s{0,3}(?:```|~~~)/.test(raw)) {
       fence = !fence;
       continue;
@@ -60,7 +71,7 @@ function ownLines(markdown) {
       .replace(/^\s*#{1,6}\s+/, '')
       .replace(/^\s*[-*+]\s+(?=\[[xX ]\])/, '')
       .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/!?\[([^\]\n]{0,500})\]\([^)\n]{0,1000}\)/g, '$1')
       .replace(/\*\*|__|`/g, '')
       .trim();
     if (line) lines.push(line);

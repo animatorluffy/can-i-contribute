@@ -240,7 +240,7 @@ const repo = {
   },
   [`${API}/repos/demo/app/pulls/45/commits?per_page=100&page=1`]: [commit('1234567', 'Keep images')],
   [`${API}/repos/demo/app/commits/abc/status`]: { statuses: [] },
-  [`${API}/repos/demo/app/commits/abc/check-runs?per_page=100`]: { check_runs: [] },
+  [`${API}/repos/demo/app/commits/abc/check-runs?per_page=100&page=1`]: { check_runs: [] },
   [`${API}/repos/demo/app/issues/45`]: { number: 45, title: 'Keep images', pull_request: {} },
 };
 
@@ -326,4 +326,60 @@ test('changed files are read past the first 100', async () => {
   const out = capture();
   await run(['demo/app#45', '--json'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(routes) });
   assert.equal(JSON.parse(out.read()).pullRequest.checks.find((c) => c.id === 'tests').status, 'pass');
+});
+
+test('signed commits: a project that wants verified signatures gets its own item, not sign-off', () => {
+  const text = [
+    'This repository requires verified commit signatures on protected branches.',
+    'A `Signed-off-by` line in the commit message is not enough to satisfy this requirement.',
+  ].join('\n\n');
+  const checklist = buildChecklist([file('contributing.md', text)]);
+  assert.deepEqual(checklist.map((c) => c.id), ['signed-commits']);
+  const pr = { number: 1, title: 'x', body: '', base: { ref: 'main' }, head: { sha: 'a' } };
+  const signed = (sha, verified) => ({ ...commit(sha, `change ${sha}`), commit: { message: `change ${sha}`, verification: { verified } } });
+  const check = (commits) => checkPullRequest({ pr, commits, checklist }).checks.find((c) => c.id === 'signed-commits');
+  assert.equal(check([signed('1', true), signed('2', true)]).status, 'pass');
+  const bad = check([signed('1', true), signed('2', false)]);
+  assert.equal(bad.status, 'fail');
+  assert.match(bad.summary, /1 of 2 commits are not signed/);
+  assert.match(bad.fix, /-S/);
+  assert.equal(check([commit('1', 'a')]).status, 'manual');
+  assert.equal(check([]).status, 'manual');
+});
+
+test('"optional" steps are not checklist items', () => {
+  const text = "Adding a changelog entry is optional, a maintainer will write one if you're not sure how to.";
+  assert.deepEqual(buildChecklist([file('CONTRIBUTING.md', text)]), []);
+});
+
+test('the sign-off fix does not count back past the 250 commits GitHub lists', () => {
+  const checklist = [{ id: 'sign-off', label: '', file: 'CONTRIBUTING.md', sentence: 'Sign off.' }];
+  const pr = { number: 1, title: 'x', body: '', base: { ref: 'main' }, head: { sha: 'a' }, commits: 300 };
+  const commits = Array.from({ length: 250 }, (_, i) => commit(String(i), `c${i}`));
+  const result = checkPullRequest({ pr, commits, checklist }).checks.find((c) => c.id === 'sign-off');
+  assert.doesNotMatch(result.fix, /HEAD~250/);
+  assert.match(result.fix, /upstream\/main/);
+});
+
+test('AI disclosure is only a warning when the commits could not be read', () => {
+  const policy = { disclosure: true };
+  const pr = { number: 1, title: 'x', body: 'Fixes a bug.', base: { ref: 'main' }, head: { sha: 'a' } };
+  const read = checkPullRequest({ pr, commits: [commit('1', 'a')], policy }).checks.find((c) => c.id === 'ai-disclosure');
+  assert.equal(read.status, 'fail');
+  const unread = checkPullRequest({ pr, commits: [], commitsRead: false, policy }).checks.find((c) => c.id === 'ai-disclosure');
+  assert.equal(unread.status, 'warn');
+});
+
+test('check runs are read past the first 100, so a CLA bot further down is found', async () => {
+  const routes = { ...repo };
+  routes['raw://c'] = 'All contributors must sign the CLA.';
+  routes[`${API}/repos/demo/app/commits/abc/check-runs?per_page=100&page=1`] = {
+    check_runs: Array.from({ length: 100 }, (_, i) => ({ name: `build ${i}`, status: 'completed', conclusion: 'success' })),
+  };
+  routes[`${API}/repos/demo/app/commits/abc/check-runs?per_page=100&page=2`] = {
+    check_runs: [{ name: 'license/cla', status: 'completed', conclusion: 'success' }],
+  };
+  const out = capture();
+  await run(['demo/app#45', '--json'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(routes) });
+  assert.equal(JSON.parse(out.read()).pullRequest.checks.find((c) => c.id === 'cla').status, 'pass');
 });

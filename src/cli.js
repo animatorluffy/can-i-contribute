@@ -30,8 +30,9 @@ Usage:
 
 Options:
   --issue <n>        check an issue too: its labels, and whether someone is already on it
-  --pr <n>           check a pull request: target branch, sign-off, commit style,
-                     CLA, PR template, AI disclosure, linked issue, changelog, tests
+  --pr <n>           check a pull request: target branch, sign-off, signed commits,
+                     commit style, CLA, PR template, AI disclosure, linked issue,
+                     changelog, tests
   --find             list free issues: no one assigned, no open pull request,
                      no one who offered to fix it (skipped if AI is banned
                      or the project takes no outside pull requests)
@@ -69,26 +70,35 @@ const KIND_MARK = {
 const NOTE_KINDS = new Set(['disclose', 'understand']);
 const MAX_NOTES = 4;
 
+const VALUE_OPTIONS = {
+  '--limit': ['limit', '--limit 5'],
+  '--label': ['label', '--label "help wanted"'],
+  '--pr': ['pr', '--pr 45'],
+  '--issue': ['issue', '--issue 123'],
+};
+const NUMBER_OPTIONS = new Set(['limit', 'pr', 'issue']);
+// "12" is a number; "1e3", "0x10", "" and "-1" are not.
+const toNumber = (text) => (/^\d+$/.test(text) ? Number(text) : NaN);
+
 export function parseArgs(argv) {
   const options = { json: false, failOnBan: false, help: false, version: false };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--json') options.json = true;
+    const [name, inline] = arg.startsWith('--') && arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, undefined];
+    if (VALUE_OPTIONS[name]) {
+      const [key, example] = VALUE_OPTIONS[name];
+      // "--label --json" or "--label" at the end: the value is missing, so don't take the next option as it.
+      const value = inline ?? (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : undefined);
+      if (value === undefined || value === '') options.missingValue = `${name} needs a value, for example ${example}`;
+      else options[key] = NUMBER_OPTIONS.has(key) ? toNumber(value.trim()) : value;
+    } else if (arg === '--json') options.json = true;
     else if (arg === '--fail-on-ban') options.failOnBan = true;
     else if (arg === '--fail-on-problems') options.failOnProblems = true;
     else if (arg === '-h' || arg === '--help') options.help = true;
     else if (arg === '-v' || arg === '--version') options.version = true;
     else if (arg === '--find') options.find = true;
     else if (arg === '--mcp') options.mcp = true;
-    else if (arg === '--limit') options.limit = Number(argv[++i]);
-    else if (arg.startsWith('--limit=')) options.limit = Number(arg.slice('--limit='.length));
-    else if (arg === '--label') options.label = argv[++i];
-    else if (arg.startsWith('--label=')) options.label = arg.slice('--label='.length);
-    else if (arg === '--pr') options.pr = Number(argv[++i]);
-    else if (arg.startsWith('--pr=')) options.pr = Number(arg.slice('--pr='.length));
-    else if (arg === '--issue') options.issue = Number(argv[++i]);
-    else if (arg.startsWith('--issue=')) options.issue = Number(arg.slice('--issue='.length));
     else if (arg.startsWith('-')) (options.unknown ??= []).push(arg);
     else rest.push(arg);
   }
@@ -291,8 +301,13 @@ function renderFind(result, paint) {
     [s.beginner, 'beginner issues (AI not allowed)'],
   ].filter(([n]) => n > 0).map(([n, why]) => `${n} ${why}`);
   lines.push('');
+  const labelsLink = result.url ? ` (labels: ${result.url}/labels)` : '';
   const seen =
-    find.source === 'search'
+    find.source === 'search' && find.openIssues === 0
+      ? find.label
+        ? `No open issue with the label "${find.label}" is free of an assignee and a linked pull request. Check the label's exact name${labelsLink}.`
+        : 'Every open issue has someone assigned or a linked pull request.'
+      : find.source === 'search'
       ? `${find.openIssues} open ${find.openIssues === 1 ? 'issue has' : 'issues have'} no one assigned and no linked pull request; checked the ${find.checked} most recently active closely.`
       : `Looked at ${find.openIssues} recently active open issues and checked ${find.checked} closely.`;
   lines.push(paint('dim', seen));
@@ -436,12 +451,20 @@ export async function run(
     stdout.write(`${version}\n`);
     return 0;
   }
+  if (options.mcp && options.target) {
+    stderr.write('--mcp starts agent mode, which takes no project. Run it as: can-i-contribute --mcp\n');
+    return 1;
+  }
   if (options.mcp) {
     // stdout carries the protocol, so anything else goes to stderr.
     return serve({ input: stdin, output: stdout, runCli: run, version, env, fetchImpl, log: (text) => stderr.write(`${text}\n`) });
   }
   if (options.unknown) {
     stderr.write(`Unknown option: ${options.unknown.join(', ')}. Run with --help to see the options.\n`);
+    return 1;
+  }
+  if (options.missingValue) {
+    stderr.write(`${options.missingValue}\n`);
     return 1;
   }
   if (options.extra) {
@@ -455,7 +478,10 @@ export async function run(
 
   const target = parseTarget(options.target);
   if (!target) {
-    stderr.write(`Could not read "${options.target}". Use owner/repo or a GitHub link.\n`);
+    const elsewhere = /^(?:https?:\/\/)?(?:www\.)?(?:gitlab\.com|bitbucket\.org|codeberg\.org|gitea\.com|sr\.ht|git\.sr\.ht)\//i.test(options.target.trim());
+    stderr.write(elsewhere
+      ? `can-i-contribute only reads GitHub projects, so it can't check "${options.target}".\n`
+      : `Could not read "${options.target}". Use owner/repo or a GitHub link.\n`);
     return 1;
   }
   const issueNumber = options.issue ?? target.issue;
@@ -468,7 +494,7 @@ export async function run(
     stderr.write('Give an issue or a pull request, not both.\n');
     return 1;
   }
-  if (pullNumber !== undefined && !Number.isInteger(pullNumber)) {
+  if (pullNumber !== undefined && !(Number.isInteger(pullNumber) && pullNumber > 0)) {
     stderr.write('--pr needs a number, for example --pr 45\n');
     return 1;
   }
@@ -476,7 +502,7 @@ export async function run(
     stderr.write('--limit needs a positive number, for example --limit 5\n');
     return 1;
   }
-  if (issueNumber !== undefined && !Number.isInteger(issueNumber)) {
+  if (issueNumber !== undefined && !(Number.isInteger(issueNumber) && issueNumber > 0)) {
     stderr.write('--issue needs a number, for example --issue 123\n');
     return 1;
   }

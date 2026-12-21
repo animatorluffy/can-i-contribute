@@ -1,9 +1,11 @@
 const API = 'https://api.github.com';
 
+// Python and Asciidoc projects (Django, Flask, ...) often write CONTRIBUTING.rst or .adoc.
+const CONTRIBUTING = ['contributing.md', 'contributing.rst', 'contributing.adoc', 'contributing.txt'];
 const WANTED = {
-  '': ['contributing.md', 'contributing', 'agents.md', 'claude.md', 'gemini.md', 'ai_policy.md', 'ai-policy.md', 'ai.md', 'pull_request_template.md'],
-  '.github': ['contributing.md', 'ai_policy.md', 'ai-policy.md', 'copilot-instructions.md', 'pull_request_template.md'],
-  docs: ['contributing.md', 'ai_policy.md', 'ai-policy.md', 'pull_request_template.md'],
+  '': [...CONTRIBUTING, 'contributing', 'agents.md', 'claude.md', 'gemini.md', 'ai_policy.md', 'ai-policy.md', 'ai.md', 'pull_request_template.md'],
+  '.github': [...CONTRIBUTING, 'ai_policy.md', 'ai-policy.md', 'copilot-instructions.md', 'pull_request_template.md'],
+  docs: [...CONTRIBUTING, 'ai_policy.md', 'ai-policy.md', 'pull_request_template.md'],
 };
 const ORG_WANTED = ['ai_policy.md', 'ai-policy.md'];
 
@@ -12,7 +14,17 @@ export class GitHubError extends Error {}
 // Also accepts links copied from other pages of a project (a file, a branch,
 // the issue list), and reads them as the project itself.
 export function parseTarget(input) {
-  const text = String(input ?? '').trim();
+  const text = String(input ?? '')
+    .trim()
+    // A clone address: git@github.com:owner/repo.git or ssh://git@github.com/owner/repo
+    .replace(/^(?:ssh:\/\/)?git@github\.com[:/]/i, 'github.com/');
+  const target = matchTarget(text);
+  // GitHub names are at most 39 characters (owners) and 100 (repositories).
+  if (!target || target.owner.length > 39 || target.repo.length > 100) return null;
+  return target;
+}
+
+function matchTarget(text) {
   const url = text.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(issues|pull)\/(\d+)(?:\/[\w-]*)?|\/(?!issues\/\d)(?:tree|blob|commits?|issues|pulls|actions|wiki|releases|labels|discussions)(?:\/[^?#]*)?)?\/?(?:[?#].*)?$/i);
   if (url) {
     const [, owner, repo, kind, number] = url;
@@ -118,7 +130,7 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
     const owners = info.owner?.login ?? owner;
     if (repo.toLowerCase() !== '.github') {
       const hasContributing = found.some((f) => /contributing/i.test(f.path));
-      const orgNames = hasContributing ? ORG_WANTED : [...ORG_WANTED, 'contributing.md'];
+      const orgNames = hasContributing ? ORG_WANTED : [...ORG_WANTED, ...CONTRIBUTING];
       for (const entry of await listWanted(owners, '.github', '', orgNames)) {
         found.push({ path: entry.path, label: `${owners}/.github: ${entry.path}`, url: entry.download_url });
       }
@@ -148,10 +160,11 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
   }
 
   // GitHub returns at most 100 items per request, so read up to a few pages.
-  async function apiPages(path, maxPages = 3) {
+  // pick: where the list is in each answer (check-runs wraps it in an object).
+  async function apiPages(path, maxPages = 3, pick = (body) => body) {
     const items = [];
     for (let page = 1; page <= maxPages; page++) {
-      const batch = await api(`${path}?per_page=100&page=${page}`);
+      const batch = pick(await api(`${path}?per_page=100&page=${page}`));
       if (!Array.isArray(batch)) break;
       items.push(...batch);
       if (batch.length < 100) break;
@@ -215,13 +228,15 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
       soft(apiPages(`${base}/pulls/${pr.number}/commits`, 3)),
       files ? soft(apiPages(`${base}/pulls/${pr.number}/files`, 10)) : null,
       checks && sha ? soft(api(`${base}/commits/${sha}/status`)) : null,
-      checks && sha ? soft(api(`${base}/commits/${sha}/check-runs?per_page=100`)) : null,
+      // Big projects run more than 100 checks per commit; the CLA bot can be past the first 100.
+      checks && sha ? soft(apiPages(`${base}/commits/${sha}/check-runs`, 3, (body) => body?.check_runs)) : null,
     ]);
     return {
       commits: Array.isArray(commits) ? commits : [],
+      commitsRead: Array.isArray(commits),
       changedFiles: Array.isArray(changed) && changed.length ? changed.map((f) => f.filename) : null,
       statuses: Array.isArray(status?.statuses) ? status.statuses : [],
-      checkRuns: Array.isArray(runs?.check_runs) ? runs.check_runs : [],
+      checkRuns: Array.isArray(runs) ? runs : [],
     };
   }
 

@@ -6,7 +6,7 @@ Before you spend time on a pull request (PR: a change you send to someone else's
 2. **Does this project allow AI-assisted contributions?** Some projects welcome AI help, some ask you to say that you used it, and some ban it, sometimes only on `good first issue` issues (easy issues kept for people new to the project).
 3. **Is the issue still free?** Or has someone already been assigned, opened a pull request, or said they would fix it?
 4. **What else does the project expect?** For example: sign a CLA (a legal form that lets the project use your code), sign off your commits, open the PR against a different branch, use a commit message style, or discuss the change first.
-5. **Does my pull request follow those rules?** Give it your pull request, and it checks the target branch, sign-off, commit messages, CLA, PR template, AI disclosure and linked issue before a maintainer has to tell you (see [Check my PR](#check-my-pr)).
+5. **Does my pull request follow those rules?** Give it your pull request, and it checks the target branch, sign-off, signed commits, commit messages, CLA, PR template, AI disclosure and linked issue before a maintainer has to tell you (see [Check my PR](#check-my-pr)).
 
 This information is spread across the project's settings, its recent pull requests, files like `CONTRIBUTING.md`, `AI_POLICY.md` and the pull request template, and the comments on each issue. `can-i-contribute` reads all of that for you and shows the exact sentences it based its answer on.
 
@@ -28,7 +28,7 @@ You need [Node.js](https://nodejs.org) 18 or newer. There is nothing else to ins
 npx can-i-contribute <paste the link here>
 ```
 
-- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist. A link to any page of the project works too, like a file or the issue list.
+- A **project** link looks like `https://github.com/OWNER/REPO`. You find out whether it takes outside pull requests, its AI rules, and its checklist. A link to any page of the project works too, like a file or the issue list, and so does the clone address (`git@github.com:OWNER/REPO.git`).
 - An **issue** link looks like `https://github.com/OWNER/REPO/issues/123`. You also find out whether that issue is free.
 - A **pull request** link looks like `https://github.com/OWNER/REPO/pull/45`. It checks your pull request against the project's rules (see [Check my PR](#check-my-pr)).
 - Add **`--find`** to a project link to get a list of open issues nobody is working on yet (see [Find free issues](#find-free-issues)).
@@ -36,6 +36,8 @@ npx can-i-contribute <paste the link here>
 `npx` downloads the tool and runs it in one step. The first time, it asks `Ok to proceed? (y)`. Type `y` and press Enter.
 
 > **Windows PowerShell:** if you see *"running scripts is disabled on this system"*, type `npx.cmd` instead of `npx`. It is the same tool, started in a way PowerShell allows.
+>
+> When you save the answer to a file or pipe it into another command in PowerShell or cmd (`... > answer.txt`), the marks are plain ASCII (`+` for ✓, `x` for ✗, `-` for •), because those shells would turn them into garbled characters like `Ô£ô`. On screen, and in Git Bash, it looks as shown here. `--json` keeps every character.
 
 You can also type just the part after `github.com/` instead of the whole link. For `https://github.com/OWNER/REPO` that is `npx can-i-contribute OWNER/REPO`, for an issue `npx can-i-contribute OWNER/REPO --issue 123`, and for a pull request `npx can-i-contribute OWNER/REPO --pr 45`.
 
@@ -167,6 +169,7 @@ It only checks the rules the project has. For each one:
 | --- | --- |
 | Target branch | The pull request goes into the branch the project asks for. |
 | Signed-off commits | Every commit has a `Signed-off-by:` line (merge commits are skipped), and no DCO bot check failed. A sign-off with another email than the commit's author is a warning, because DCO bots often reject that. |
+| Signed commits | Only when the project requires signed commits: GitHub marks every commit as Verified (signed with a GPG, SSH or S/MIME key). A `Signed-off-by:` line is not a signature. |
 | Commit message style | Every commit message looks like `type: description` (Conventional Commits). If only the PR title does, it is a warning: fine when the project squashes commits into the title. |
 | CLA signed | A CLA bot's check on the last commit passed. With no such check, it asks you to look for the bot's comment on the PR page. |
 | PR template filled in | The description is not empty, not the unchanged template, and has no empty template sections or unticked boxes (those two are warnings, since some boxes do not apply). |
@@ -278,6 +281,7 @@ If the issue has a beginner label (like `good first issue`), it also tells you w
 | --- | --- |
 | Sign the CLA (Contributor License Agreement) | The contributing files, or a CLA bot or file in the project |
 | Sign off every commit (`git commit -s`) | Mentions of "Signed-off-by" or the DCO (Developer Certificate of Origin, a promise that you wrote the code), or a DCO bot |
+| Sign your commits with a key (`git commit -S`) | Rules about verified or GPG/SSH-signed commits. A rule that says a `Signed-off-by` line "is not enough" counts here, not as sign-off |
 | Open your PR against another branch | A sentence like "open pull requests against the `dev` branch", when that is not the project's default branch (usually `main`) |
 | Use the commit message style | Mentions of Conventional Commits (messages like `fix: short description`) or another commit message format |
 | Discuss first | Sentences like "open an issue first" or "before working on a significant change" |
@@ -286,6 +290,8 @@ If the issue has a beginner label (like `good first issue`), it also tells you w
 | Add a changelog entry | Rules about changelog entries or changesets (small files that describe your change for the release notes), or a `.changeset` folder |
 | Test your change | Rules about adding tests or describing how you tested |
 | Fill in the PR template | A pull request template in the project |
+
+A sentence that says a step is optional or not required (like "adding a changelog entry is optional") does not become an item, and neither do maintainers' release steps (backports, cherry-picks into a maintenance branch).
 
 `AGENTS.md` and `CLAUDE.md` are not used for the checklist, because they are written for AI tools and often contain steps only maintainers need.
 
@@ -328,8 +334,8 @@ The variable only lasts until you close that terminal window. The token is only 
 ## Files it reads
 
 - The project's settings (whether outsiders can open pull requests) and the 100 closed pull requests updated most recently.
-- In the repository: `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `AI_POLICY.md`, and the same names under `.github/` and `docs/`, plus `.github/copilot-instructions.md` and the pull request template (`pull_request_template.md` in the root, `.github/` or `docs/`).
-- In the organization's `.github` repository: `AI_POLICY.md`, and `CONTRIBUTING.md` when the repository has none.
+- In the repository: `CONTRIBUTING.md` (also `.rst`, `.adoc` or `.txt`, as many Python projects use), `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `AI_POLICY.md`, and the same names under `.github/` and `docs/`, plus `.github/copilot-instructions.md` and the pull request template (`pull_request_template.md` in the root, `.github/` or `docs/`).
+- In the organization's `.github` repository: `AI_POLICY.md`, and `CONTRIBUTING.md` (or `.rst`, `.adoc`, `.txt`) when the repository has none.
 - The names (not the contents) of the files at the top of the repository and in `.github/workflows`, to spot CLA and DCO bots, `CLA.md`, `DCO` and `.changeset`.
 - For an issue: its labels, its text, its comments, and the pull requests in the same repository that mention it.
 - For a pull request: its title, description, target branch and commits, the checks GitHub ran on its last commit (only when the project has a CLA or sign-off rule), and the names of the files it changes (only when the project has a changelog or test rule).

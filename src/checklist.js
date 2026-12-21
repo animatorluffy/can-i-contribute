@@ -15,21 +15,33 @@ const RULES = [
     id: 'sign-off',
     label: () => 'Sign off every commit: use `git commit -s`, which adds a "Signed-off-by" line.',
     match: (s) =>
+      // "A Signed-off-by line is not enough" points to signed commits, not to sign-off.
+      !/\b(?:not|isn'?t) (?:enough|sufficient)\b|\bdoes(?: not|n'?t) (?:satisfy|count)\b/i.test(s) &&
       /\bsigned[- ]off[- ]by\b|\bsign[- ]off (?:on )?(?:your|all|each|every)\b|\bdeveloper certificate of origin\b|\bDCO\b|\bgit commit -s\b|--signoff\b/i.test(
         s,
       ),
+  },
+  {
+    id: 'signed-commits',
+    label: () =>
+      'Sign your commits with a GPG, SSH or S/MIME key (`git commit -S`), so GitHub marks them Verified. A "Signed-off-by" line is not the same thing.',
+    match: (s) =>
+      /\b(?:verified|cryptographic(?:ally)?|gpg|ssh|s\/mime) (?:commit )?signatures?\b|\bcommit signatures?\b|\bsign (?:your|all|each|every) commits? with\b|\bgpg[- ]sign\w*|\bsigned with (?:a |your )?(?:gpg|ssh|s\/mime)\b/i.test(s) ||
+      /\bgit commit -S\b/.test(s),
   },
   {
     id: 'target-branch',
     label: ({ branch, defaultBranch }) =>
       `Open your PR against the \`${branch}\` branch${defaultBranch ? `, not \`${defaultBranch}\`` : ''}.`,
     match: (s, { defaultBranch }) => {
-      if (!PR_WORDS.test(s)) return null;
+      // "Backport PRs go against the 1.2.x branch" and "cherry-pick the fix into a
+      // patch PR against the maintenance branch" are maintainers' release steps.
+      if (!PR_WORDS.test(s) || /\bback-?port|\bcherry-?pick/i.test(s)) return null;
       const m = s.match(/\b(?:against|into|targets?|targeting|based on)\s+(?:the\s+)?([\w./-]+)\s+branch\b/i);
       if (!m) return null;
       const branch = m[1];
       if (defaultBranch && branch.toLowerCase() === defaultBranch.toLowerCase()) return null;
-      if (/^(?:default|main|master|same|correct|right|your|a|an|feature|new|own|that|this|which|its|their|appropriate|relevant|release|base|target|upstream)$/i.test(branch)) return null;
+      if (/^(?:default|main|master|same|correct|right|your|a|an|feature|new|own|that|this|which|its|their|appropriate|relevant|release|base|target|upstream|pr|pull|my|topic|local|fork|forked|working|current|existing|other|another|separate|personal|contributor|contributors|maintenance|patch|hotfix|lts)$/i.test(branch)) return null;
       return { branch, defaultBranch };
     },
   },
@@ -47,7 +59,7 @@ const RULES = [
     id: 'discuss-first',
     label: () => 'Discuss first: get a maintainer\'s OK in an issue before you start a big change.',
     match: (s) =>
-      /\bopen an issue first\b|\bdiscuss(?:ed)? (?:\w+ ){0,4}(?:first|before)\b|\bwait for (?:a |the )?maintainers?\b|\b(?:before|prior to) (?:you )?(?:start|starting|open|opening|submit|submitting|send|sending|work|working)\b.{0,60}\b(?:issue|discuss\w*)\b|\bnot discussed first\b|\bbefore (?:you )?(?:work(?:ing)? on|start(?:ing)?(?: work on)?|mak(?:e|ing)|submit(?:ting)?|open(?:ing)?) (?:a |any )?(?:significant|big|large|major|non-trivial|substantial)\b/i.test(
+      /\bopen an issue first\b|\bdiscuss(?:ed)? (?:\w+ ){0,4}(?:first|before)\b|\bwait for (?:a |the )?maintainers?\b|\b(?:before|prior to) (?:you )?(?:start|starting|open|opening|submit|submitting|send|sending|work|working)\b.{0,60}\b(?:issue|discuss\w*)\b|\bnot discussed first\b|\bwithout (?:an? |any )?(?:\w+ )?(?:issues?|tickets?)\b[^.!]{0,40}\b(?:closed|rejected|declined|ignored)\b|\bbefore (?:you )?(?:work(?:ing)? on|start(?:ing)?(?: work on)?|mak(?:e|ing)|submit(?:ting)?|open(?:ing)?) (?:a |any )?(?:significant|big|large|major|non-trivial|substantial)\b/i.test(
         s,
       ),
   },
@@ -81,6 +93,7 @@ const RULES = [
 // skips them (they caused false matches like "use AI to write a test").
 // Only the "own words" rule reads them.
 const READS_AI_SENTENCES = new Set(['own-words']);
+const OPTIONAL = /\b(?:is|are) (?:entirely |completely )?optional\b|\bnot (?:required|necessary|needed|mandatory)\b|\bno need to\b|\byou (?:don'?t|do not) (?:need|have) to\b/i;
 
 const WORKFLOW_CLA = /(?:^|[-_.])(?:cla|clabot|cla-?assistant)(?:[-_.]|$)/i;
 const WORKFLOW_DCO = /(?:^|[-_.])dco(?:[-_.]|$)/i;
@@ -106,6 +119,8 @@ export function buildChecklist(files, { defaultBranch, rootNames = [], workflowN
     if (isAIFile(file.path) && !/AI[_-]?POLICY/i.test(file.path)) continue;
     for (const { text } of splitSentences(file.text)) {
       const aboutAI = mentionsAI(text);
+      // "Adding a changelog entry is optional" is not a step you must do.
+      if (OPTIONAL.test(text)) continue;
       for (const rule of RULES) {
         if (found.has(rule.id)) continue;
         if (aboutAI && !READS_AI_SENTENCES.has(rule.id)) continue;

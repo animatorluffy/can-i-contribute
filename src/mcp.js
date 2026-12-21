@@ -110,7 +110,16 @@ function textStream() {
 
 // runCli: the CLI's run(argv, io). Returns a JSON-RPC response, or null for notifications.
 export async function handleMessage(message, { runCli, version, env, fetchImpl }) {
-  const { id, method, params } = message ?? {};
+  // Not a single request object (a batch array, null, a number...): JSON-RPC
+  // answers those with an error whose id is null, instead of staying silent.
+  if (typeof message !== 'object' || message === null || Array.isArray(message)) {
+    const why = Array.isArray(message) ? 'batches are not supported, ' : '';
+    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: `Invalid request: ${why}send one JSON-RPC request object per line.` } };
+  }
+  const { id, method, params } = message;
+  if (id !== undefined && id !== null && typeof id !== 'string' && typeof id !== 'number') {
+    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request: id must be a string or a number.' } };
+  }
   const isRequest = id !== undefined && id !== null;
   const reply = (result) => (isRequest ? { jsonrpc: '2.0', id, result } : null);
   const fail = (code, text) => (isRequest ? { jsonrpc: '2.0', id, error: { code, message: text } } : null);
