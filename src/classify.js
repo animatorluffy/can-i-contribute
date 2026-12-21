@@ -1,3 +1,4 @@
+import { stripComments } from './markdown.js';
 const AI_WORD = /\bAI\b/;
 const AI_TERMS =
   /\b(?:LLMs?|large language models?|generative|gen-?AI|copilot|chatgpt|claude|gemini|machine-generated|coding agents?|autonomous agents?)\b/i;
@@ -39,19 +40,16 @@ export const isAIFile = (path) => AI_FILE.test(path);
 function cleanInline(text) {
   return text
     .replace(/^\s*(?:>|[-*+]|\d+\.)\s*/, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/\[([^\]\n]{0,500})\]\([^)\n]{0,1000}\)/g, '$1')
+    .replace(/\[([^\]\n]{0,500})\]\[[^\]\n]{0,200}\]/g, '$1')
+    .replace(/<[^<>]{1,1000}>/g, ' ')
     .replace(/\*\*|__|`/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 export function splitSentences(markdown) {
-  const lines = markdown
-    .replace(/\r\n?/g, '\n')
-    .replace(/<!--[\s\S]*?-->/g, '\n')
-    .split('\n');
+  const lines = stripComments(markdown.replace(/\r\n?/g, '\n'), '\n').split('\n');
   let fence = null;
 
   const sentences = [];

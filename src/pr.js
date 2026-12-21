@@ -3,6 +3,7 @@
 // changelog and tests. Pure: the caller fetches everything from GitHub.
 
 import { mentionsAI } from './classify.js';
+import { stripComments } from './markdown.js';
 
 const firstLine = (message) => String(message ?? '').split('\n')[0].trim();
 const short = (sha) => String(sha ?? '').slice(0, 7);
@@ -24,7 +25,7 @@ const CHANGELOG_FILE = /(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY|NEWS|RELEASE[-_]NOT
 export function visibleLines(markdown) {
   const lines = [];
   let fence = false;
-  for (const raw of String(markdown ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const raw of stripComments(String(markdown ?? '').replace(/\r\n?/g, '\n')).split('\n')) {
     if (/^\s{0,3}(?:```|~~~)/.test(raw)) {
       fence = !fence;
       continue;
