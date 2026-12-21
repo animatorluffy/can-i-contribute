@@ -192,3 +192,35 @@ test('ordinary discussion keeps an issue free', () => {
   ]);
   assert.equal(result.availability, 'free');
 });
+
+test('common ways to claim an issue are seen, and look-alikes are not', async () => {
+  const { findClaim, findRelease } = await import('../src/issue.js');
+  for (const text of [
+    "I'm interested in working on this",
+    'Hi, I would like to contribute to this issue',
+    "Is this still open? I'd like to give it a try",
+    'Hey, can I get this assigned?',
+    'Working on it',
+    'Mind if I take a crack at this?',
+    'PR incoming',
+    'I have a fix ready, will open a PR',
+    'I started working on this',
+    'take',
+  ]) {
+    assert.ok(findClaim(text), text);
+  }
+  for (const text of [
+    "Thanks, I'll try it out",
+    "I'm interested in this feature",
+    'Is someone working on it?',
+    'We are working on it internally',
+    'The PR incoming from the bot failed',
+    'I started to see this error after upgrading',
+    'Take a look at #12',
+    "I'll take a look",
+  ]) {
+    assert.equal(findClaim(text), null, text);
+  }
+  assert.ok(findRelease('Unassigning myself, sorry'));
+  assert.ok(findRelease("I'm not working on this anymore"));
+});

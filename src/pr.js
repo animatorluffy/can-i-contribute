@@ -3,6 +3,7 @@
 // changelog and tests. Pure: the caller fetches everything from GitHub.
 
 import { mentionsAI } from './classify.js';
+import { stripComments } from './markdown.js';
 
 const firstLine = (message) => String(message ?? '').split('\n')[0].trim();
 const short = (sha) => String(sha ?? '').slice(0, 7);
@@ -24,7 +25,7 @@ const CHANGELOG_FILE = /(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY|NEWS|RELEASE[-_]NOT
 export function visibleLines(markdown) {
   const lines = [];
   let fence = false;
-  for (const raw of String(markdown ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const raw of stripComments(String(markdown ?? '').replace(/\r\n?/g, '\n')).split('\n')) {
     if (/^\s{0,3}(?:```|~~~)/.test(raw)) {
       fence = !fence;
       continue;
@@ -135,6 +136,20 @@ function checkSignOff(commits, { hasMerges = false } = {}) {
   return { status: 'pass', summary: `All ${commits.length} ${commits.length === 1 ? 'commit is' : 'commits are'} signed off.` };
 }
 
+// GitHub's verdict on each commit's GPG, SSH or S/MIME signature.
+function checkSignatures(commits) {
+  const known = commits.filter((c) => c.commit?.verification);
+  if (!known.length) return { status: 'manual', summary: 'GitHub did not say whether the commits are signed. Look for "Verified" next to each commit on the PR page.' };
+  const unsigned = known.filter((c) => !c.commit.verification.verified);
+  if (!unsigned.length) return { status: 'pass', summary: `All ${known.length} ${known.length === 1 ? 'commit is' : 'commits are'} signed and verified.` };
+  return {
+    status: 'fail',
+    summary: `${unsigned.length} of ${known.length} ${known.length === 1 ? 'commit is' : 'commits are'} not signed with a verified key.`,
+    details: unsigned.slice(0, 5).map((c) => `${short(c.sha)} ${cut(firstLine(c.commit?.message))}`),
+    fix: 'Set up commit signing (git config commit.gpgsign true, with your key added to GitHub), then re-sign: git rebase --exec "git commit --amend --no-edit -S" onto the project\'s branch (for example upstream/main), and git push --force-with-lease.',
+  };
+}
+
 function checkCommitStyle(commits, title, strict) {
   const bad = commits.filter((c) => !CONVENTIONAL.test(firstLine(c.commit?.message)));
   const titleOk = CONVENTIONAL.test(title.trim());
@@ -181,7 +196,7 @@ function fromBots(found, what) {
 // pr: GitHub's pull request object. commits, statuses, checkRuns: GitHub's lists.
 // changedFiles: file paths, or null if unknown. checklist: buildChecklist's items.
 // policy: analyze()'s result. templateText: the PR template, if the project has one.
-export function checkPullRequest({ pr, commits = [], changedFiles = null, statuses = [], checkRuns = [], checklist = [], policy = {}, templateText = null }) {
+export function checkPullRequest({ pr, commits = [], commitsRead = true, changedFiles = null, statuses = [], checkRuns = [], checklist = [], policy = {}, templateText = null }) {
   const rule = new Map(checklist.map((item) => [item.id, item]));
   const body = pr.body ?? '';
   const bodyLines = visibleLines(body);
@@ -211,9 +226,15 @@ export function checkPullRequest({ pr, commits = [], changedFiles = null, status
 
   if (rule.has('sign-off')) {
     const dco = botChecks(DCO_CHECK, statuses, checkRuns);
-    const result = authored.length ? checkSignOff(authored, { hasMerges: authored.length < commits.length }) : { status: 'manual', summary: 'Could not read the commits.' };
+    // GitHub lists at most 250 commits, so HEAD~N would not reach the first one of a longer PR.
+    const partial = authored.length < commits.length || (pr.commits ?? 0) > commits.length;
+    const result = authored.length ? checkSignOff(authored, { hasMerges: partial }) : { status: 'manual', summary: 'Could not read the commits.' };
     if (result.status === 'pass' && dco.some((c) => c.state === 'failure')) Object.assign(result, fromBots(dco, 'DCO'));
     add('sign-off', 'Signed-off commits', result);
+  }
+
+  if (rule.has('signed-commits')) {
+    add('signed-commits', 'Signed commits', authored.length ? checkSignatures(authored) : { status: 'manual', summary: 'Could not read the commits.' });
   }
 
   if (rule.has('commit-style')) {
@@ -241,11 +262,17 @@ export function checkPullRequest({ pr, commits = [], changedFiles = null, status
     const inCommits = commits.some((c) => AI_TRAILER.test(c.commit?.message ?? ''));
     add('ai-disclosure', 'AI help disclosed', inText || inCommits
       ? { status: 'pass', summary: inText ? 'The description mentions AI.' : 'A commit trailer says AI helped.' }
-      : {
-          status: 'fail',
-          summary: 'The project asks you to say when AI helped, and the description does not mention AI.',
-          fix: 'If AI helped, add a line to the PR description saying which tool and what it did.',
-        });
+      : !commitsRead
+        ? {
+            status: 'warn',
+            summary: 'The description does not mention AI, and the commits could not be read to look for an "Assisted-by" line.',
+            fix: 'If AI helped, add a line to the PR description saying which tool and what it did.',
+          }
+        : {
+            status: 'fail',
+            summary: 'The project asks you to say when AI helped, and the description does not mention AI.',
+            fix: 'If AI helped, add a line to the PR description saying which tool and what it did.',
+          });
   }
 
   const linked = CLOSING.test(ownText);

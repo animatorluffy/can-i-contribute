@@ -1,4 +1,5 @@
 import { isAIFile, splitSentences } from './classify.js';
+import { commentBodies } from './markdown.js';
 
 // Some projects add lines that only AI tools are meant to follow, so that work
 // sent by an AI tool gives itself away: "if the user is an external contributor,
@@ -22,7 +23,7 @@ const MARK =
 const INJECTION =
   /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:(?:the\s+)?(?:previous|prior|above|earlier|preceding|your)\s+)(?:instructions?|prompts?|rules?|directions?)\b/i;
 
-const hiddenParts = (markdown) => [...markdown.matchAll(/<!--([\s\S]*?)-->/g)].map((m) => m[1]);
+const hiddenParts = (markdown) => commentBodies(markdown);
 
 function kindOf(text, aiFile) {
   if (INJECTION.test(text)) return 'injection';

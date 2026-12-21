@@ -28,6 +28,40 @@ test('parseTarget reads owner/repo, issue links and pull request links', () => {
   assert.equal(parseTarget('not a repo'), null);
 });
 
+test('clone addresses are read, and names too long for GitHub are refused', () => {
+  for (const link of ['git@github.com:a/b.git', 'ssh://git@github.com/a/b.git', 'git@github.com:a/b']) {
+    assert.deepEqual(parseTarget(link), { owner: 'a', repo: 'b', issue: undefined }, link);
+  }
+  assert.equal(parseTarget(`${'x'.repeat(40)}/b`), null);
+  assert.equal(parseTarget(`a/${'y'.repeat(101)}`), null);
+  assert.deepEqual(parseTarget(`${'x'.repeat(39)}/b`).owner.length, 39);
+});
+
+test('options with a missing or odd value are refused before anything is fetched', async () => {
+  const cases = [
+    [['a/b', '--label'], /--label needs a value/],
+    [['a/b', '--find', '--label', '--json'], /--label needs a value/],
+    [['a/b', '--label='], /--label needs a value/],
+    [['a/b', '--issue', '1e3'], /--issue needs a number/],
+    [['a/b', '--issue', '0'], /--issue needs a number/],
+    [['a/b', '--issue=-1'], /--issue needs a number/],
+    [['a/b', '--pr', '0x10'], /--pr needs a number/],
+    [['a/b', '--find', '--limit', '1e1'], /--limit needs a positive number/],
+    [['--mcp', 'a/b'], /takes no project/],
+    [['https://gitlab.com/group/project'], /only reads GitHub projects/],
+  ];
+  for (const [argv, message] of cases) {
+    const out = capture();
+    let fetched = false;
+    const code = await run(argv, { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: async () => { fetched = true; } });
+    assert.equal(code, 1, argv.join(' '));
+    assert.match(out.read(), message, argv.join(' '));
+    assert.equal(fetched, false, argv.join(' '));
+  }
+  assert.equal(parseArgs(['a/b', '--label', 'help wanted', '--json']).label, 'help wanted');
+  assert.equal(parseArgs(['a/b', '--limit=7']).limit, 7);
+});
+
 test('parseArgs reads flags', () => {
   assert.deepEqual(parseArgs(['a/b', '--issue', '5', '--json']), {
     json: true,
@@ -71,6 +105,26 @@ test('run prints a banned verdict and flags a beginner issue', async () => {
   assert.equal(code, 0);
   assert.match(out.read(), /AI help looks BANNED/);
   assert.match(out.read(), /This is a beginner issue and this project bans AI on it/);
+});
+
+test('CONTRIBUTING.rst and the org-wide .github CONTRIBUTING.rst are read too', async () => {
+  const rules = 'Pull requests generated with an LLM are not accepted.';
+  const routes = {
+    [`${API}/repos/demo/py`]: { full_name: 'demo/py', html_url: 'https://github.com/demo/py', owner: { login: 'demo' } },
+    [`${API}/repos/demo/py/contents/`]: [{ type: 'file', name: 'CONTRIBUTING.rst', path: 'CONTRIBUTING.rst', download_url: 'raw://rst' }],
+    'raw://rst': `Contributing\n============\n\n${rules}\n`,
+    [`${API}/repos/demo/bare`]: { full_name: 'demo/bare', html_url: 'https://github.com/demo/bare', owner: { login: 'demo' } },
+    [`${API}/repos/demo/bare/contents/`]: [{ type: 'file', name: 'README.md', path: 'README.md', download_url: 'raw://readme' }],
+    [`${API}/repos/demo/.github/contents/`]: [{ type: 'file', name: 'CONTRIBUTING.rst', path: 'CONTRIBUTING.rst', download_url: 'raw://org' }],
+    'raw://org': rules,
+  };
+  for (const [repo, checked] of [['demo/py', 'CONTRIBUTING.rst'], ['demo/bare', 'demo/.github: CONTRIBUTING.rst']]) {
+    const out = capture();
+    await run([repo, '--json'], { stdout: out.stream, stderr: out.stream, env: {}, fetchImpl: fakeGitHub(routes) });
+    const result = JSON.parse(out.read());
+    assert.equal(result.verdict, 'banned', repo);
+    assert.ok(result.checked.includes(checked), `${repo}: ${result.checked}`);
+  }
 });
 
 test('--fail-on-ban exits with code 2 and --json prints JSON', async () => {
