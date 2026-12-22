@@ -49,6 +49,7 @@ async function readCsv(file) {
 const today = new Date().toISOString().slice(0, 10);
 const trafficSince = new Date(Date.now() - 13 * 86400000).toISOString().slice(0, 10);
 const fresh = { daily: [], snapshots: [], referrers: [] };
+const answered = {}; // traffic fields GitHub answered for, per package
 
 for (const p of PACKAGES) {
   const enc = encodeURIComponent(p.npm);
@@ -61,6 +62,7 @@ for (const p of PACKAGES) {
     gh(`repos/${p.repo}/traffic/popular/referrers`),
   ]);
   fresh.daily.push(...dailyRows(p.npm, npm, views, clones));
+  answered[p.npm] = [...(views ? ['views', 'view_uniques'] : []), ...(clones ? ['clones', 'clone_uniques'] : [])];
   fresh.snapshots.push({
     date: today, name: p.npm, stars: repo?.stargazers_count, forks: repo?.forks_count,
     watchers: repo?.subscribers_count, open_issues: repo?.open_issues_count, npm_version: meta?.version,
@@ -72,7 +74,7 @@ for (const p of PACKAGES) {
 
 await mkdir(outDir, { recursive: true });
 const files = { daily: join(outDir, 'daily.csv'), snapshots: join(outDir, 'snapshots.csv'), referrers: join(outDir, 'referrers.csv') };
-const daily = mergeDaily(await readCsv(files.daily), fresh.daily, trafficSince);
+const daily = mergeDaily(await readCsv(files.daily), fresh.daily, trafficSince, answered);
 const snapshots = mergeSnapshots(await readCsv(files.snapshots), fresh.snapshots);
 const referrers = mergeSnapshots(await readCsv(files.referrers), fresh.referrers);
 await writeFile(files.daily, toCsv(daily, DAILY_COLUMNS));
