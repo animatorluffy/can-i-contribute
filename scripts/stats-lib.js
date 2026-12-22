@@ -36,17 +36,17 @@ export function dailyRows(name, npm, views, clones) {
 
 /**
  * New values win per field; fields a run could not see keep their saved value.
- * GitHub omits days with zero traffic, so a day npm reports but GitHub doesn't gets 0 views
- * only when it falls inside GitHub's 14-day window (`trafficSince`).
+ * GitHub omits days with zero traffic, so a missing day inside its 14-day window (`trafficSince`)
+ * means 0, but only for the fields GitHub answered for (`answered[name]`). A failed request
+ * (no token, expired token) must stay blank: a 0 there would be a false number.
  */
-export function mergeDaily(saved, fresh, trafficSince) {
+export function mergeDaily(saved, fresh, trafficSince, answered = {}) {
   const key = (r) => `${r.date}|${r.name}`;
   const out = new Map(saved.map((r) => [key(r), { ...r }]));
   for (const r of fresh) {
-    const merged = { ...out.get(key(r)) };
-    for (const [k, v] of Object.entries(r)) if (v !== undefined) merged[k] = v;
-    if (trafficSince && r.date >= trafficSince) {
-      for (const k of ['views', 'view_uniques', 'clones', 'clone_uniques']) {
+    const merged = { ...out.get(key(r)), ...r };
+    if (r.date >= trafficSince) {
+      for (const k of answered[r.name] ?? []) {
         if (merged[k] === undefined || merged[k] === '') merged[k] = 0;
       }
     }
@@ -62,7 +62,11 @@ export function mergeSnapshots(saved, fresh) {
     .sort((a, b) => (a.date + a.name).localeCompare(b.date + b.name));
 }
 
-const sum = (rows, field) => rows.reduce((n, r) => n + (Number(r[field]) || 0), 0);
+/** Total of the known values, or '?' when none are known. */
+function sum(rows, field) {
+  const known = rows.map((r) => r[field]).filter((v) => v !== undefined && v !== '');
+  return known.length ? known.reduce((n, v) => n + Number(v), 0) : '?';
+}
 
 /** Markdown table: last 7 and 30 days per package, plus the newest snapshot. */
 export function summary(daily, snapshots, today) {

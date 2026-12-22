@@ -21,12 +21,20 @@ test('mergeDaily keeps old days, updates seen ones and zero-fills traffic inside
     { date: '2026-11-01', name: 'pkg', npm_downloads: 2, views: 8 },
     { date: '2026-12-10', name: 'pkg', npm_downloads: 1, views: 6 },
   ], DAILY_COLUMNS));
-  const out = mergeDaily(saved, dailyRows('pkg', npm, views, clones), '2026-12-11');
+  const out = mergeDaily(saved, dailyRows('pkg', npm, views, clones), '2026-12-11',
+    { pkg: ['views', 'view_uniques', 'clones', 'clone_uniques'] });
   assert.equal(out.length, 3);
   assert.equal(out[0].views, '8');                    // outside the new data: untouched
   assert.equal(out[1].npm_downloads, 5);             // updated
   assert.equal(out[1].views, '6');                    // GitHub window passed: kept
   assert.equal(out[2].clones, 0);                     // inside the window, GitHub omitted it
+});
+
+test('traffic GitHub refused to show stays unknown, never 0', () => {
+  const out = mergeDaily([], dailyRows('pkg', npm, null, null), '2026-12-01', { pkg: [] });
+  assert.equal(out[1].views, undefined);
+  assert.equal(out[1].clones, undefined);
+  assert.match(summary(out, [], '2026-12-11'), /\| pkg \| 12 \| 12 \| 12 \| \? \| \? \|/);
 });
 
 test('mergeSnapshots replaces a package\'s rows for the same day only', () => {
