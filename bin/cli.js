@@ -11,6 +11,8 @@ const output = (stream, asJson) => (!agent && needsAscii(stream) ? asciiStream(s
 run(argv, { stdout: output(process.stdout, json), stderr: output(process.stderr, false) }).then(
   (code) => {
     process.exitCode = code;
+    // The guard must not hold up a push: stop anything still running, like a slow download.
+    if (argv[0] === 'guard') setTimeout(() => process.exit(), 300).unref();
   },
   (error) => {
     process.stderr.write(`Unexpected error: ${error.message}\n`);

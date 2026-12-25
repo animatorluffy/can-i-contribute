@@ -8,6 +8,7 @@ import { findFreeIssues } from './find.js';
 import { findAgentTraps } from './traps.js';
 import { checkPullRequest } from './pr.js';
 import { serve } from './mcp.js';
+import { runGuard } from './guard.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -26,6 +27,8 @@ Usage:
   can-i-contribute <link to a pull request>     check your PR against the project's rules
   can-i-contribute OWNER/REPO --pr 45           same, with the pull request number
   can-i-contribute OWNER/REPO --find            list open issues nobody is working on yet
+  can-i-contribute guard                        check your branch before you push it, or
+                                                install that check (guard --help)
   can-i-contribute --mcp                        agent mode: let AI coding tools run these checks
 
 Options:
@@ -446,6 +449,7 @@ export async function run(
     now = Date.now(),
   } = {},
 ) {
+  if (argv[0] === 'guard') return runGuard(argv.slice(1), { stdin, stdout, stderr, env, fetchImpl });
   const options = parseArgs(argv);
   if (options.version) {
     stdout.write(`${version}\n`);

@@ -143,6 +143,8 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
       defaultBranch: info.default_branch,
       rootNames,
       workflowNames,
+      ownerType: info.owner?.type ?? null,
+      canPush: info.permissions?.push === true,
       files,
       settings: {
         archived: info.archived === true,
@@ -240,6 +242,10 @@ export function createClient({ token, fetchImpl = globalThis.fetch } = {}) {
     };
   }
 
+  // The repository's own page: is it a fork, and of what? null when not found or private.
+  const getRepo = (owner, repo) => api(`/repos/${owner}/${repo}`);
 
-  return { getPull, getPullDetails, collectPolicyFiles, getIssue, getIssueDetails, getRecentClosedPulls, listOpenIssues, searchUnclaimedIssues };
+  const branchExists = async (owner, repo, branch) => Boolean(await api(`/repos/${owner}/${repo}/branches/${encodeURIComponent(branch)}`));
+
+  return { getRepo, branchExists, getPull, getPullDetails, collectPolicyFiles, getIssue, getIssueDetails, getRecentClosedPulls, listOpenIssues, searchUnclaimedIssues };
 }

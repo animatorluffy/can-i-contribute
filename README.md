@@ -14,6 +14,8 @@ This information is spread across the project's settings, its recent pull reques
 
 It only **reads** from GitHub. It never comments, changes or opens anything.
 
+To check your work **before** you push it, by itself, see [Guard](#guard-check-before-you-push).
+
 AI coding tools (Claude Code, Cursor, VS Code...) can run the same checks themselves: see [Agent mode](#agent-mode-for-ai-coding-tools).
 
 > This package used to be called `ai-policy-check`. That old package still runs, but it is no longer updated and is missing the newer checks, so use `can-i-contribute`.
@@ -189,6 +191,47 @@ It only checks the rules the project has. For each one:
 "Discuss first" and "own words" rules cannot be checked automatically, so they show as `•` lines to check yourself. `✗` lines show how to fix them, and the grey line under each shows where the rule was found.
 
 You can also give the number: `npx can-i-contribute OWNER/REPO --pr 45`. With `--fail-on-problems`, it ends with exit code 3 when a check fails, so a script can stop.
+
+## Guard: check before you push
+
+`guard` checks your branch **before** it leaves your computer, against the rules of the project it is for. You can run it yourself, or install it so it runs by itself before every `git push` and `gh pr create` that you or your AI tool makes.
+
+Run it inside your copy of the project:
+
+```sh
+npx can-i-contribute guard
+```
+
+To have it run by itself, install the package once and say where:
+
+```sh
+npm install -g can-i-contribute
+can-i-contribute guard install --claude
+```
+
+| Option | What it is added to |
+| --- | --- |
+| `--claude` | Claude Code (`~/.claude/settings.json`) |
+| `--codex` | Codex CLI (`~/.codex/hooks.json`). Run `/hooks` in Codex once to trust it |
+| `--gemini` | Gemini CLI (`~/.gemini/settings.json`) |
+| `--git` | git itself, for the repository you are in |
+
+Add `--project` to use a tool's settings in the current folder only. Your settings are kept, and copied to a backup file first. `guard uninstall` with the same option takes it out again.
+
+It **stops** a push or pull request only when a rule is clearly broken:
+
+- the project bans AI help, and an AI tool is doing the push
+- the project takes no outside pull requests
+- a commit has no sign-off, or not the commit style the project requires
+- the pull request goes to the wrong branch
+- the change contains a mark the project's `AGENTS.md` asks AI tools to add (some projects use one to spot unchecked AI work)
+- the issue it fixes is closed, or someone else is on it
+
+Everything else is a note that never stops you. If GitHub can't be reached or anything goes wrong, the push goes ahead and one line says the check did not run.
+
+**When it is wrong:** `can-i-contribute guard skip` lets everything through in that repository for 10 minutes, and `guard skip commit-style` skips one check. To turn it off for one repository: `git config can-i-contribute.guard off`.
+
+It works out the project from your `upstream` remote, or from the repository your fork came from. Your own repositories are left alone. The rules are kept on your computer for 6 hours. It reads commands without running them, so git aliases and pushes made inside scripts are only seen by `--git`.
 
 ## Agent mode (for AI coding tools)
 
