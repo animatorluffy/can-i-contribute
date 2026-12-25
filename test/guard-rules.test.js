@@ -75,6 +75,17 @@ test('a ban on AI blocks an AI tool, and only warns a person', async () => {
   assert.match(git.err, /bans AI help/);
 });
 
+test('an unclear ban on AI only warns', async () => {
+  const repo = await makeRepo();
+  await repo.commit('fix: a');
+  for (const text of [
+    '## AI-Assisted Contributions\n\nAI coding agents are welcome here.\n\nDo not open a pull request that describes a vulnerability.',
+    '## AI-Assisted Contributions\n\nDo not open a pull request that describes a vulnerability.',
+  ]) {
+    assert.equal((await hook(repo, github({ files: { 'CONTRIBUTING.md': text } }), 'git push')).deny, null, text);
+  }
+});
+
 test('projects that take no outside pull requests are blocked', async () => {
   const repo = await makeRepo();
   await repo.commit('fix: a');

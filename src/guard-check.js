@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { blockedReason } from './activity.js';
 import { buildChecklist } from './checklist.js';
-import { analyze, isAIFile } from './classify.js';
+import { analyze, isAIFile, mentionsAI } from './classify.js';
 import { readAddedText, readBranch, readLogins, readPending, readRemotes, remoteTarget, sameRepo } from './guard-git.js';
 import { checkIssueStatus } from './issue.js';
 import { checkPullRequest, visibleLines } from './pr.js';
@@ -286,10 +286,14 @@ export async function checkStep({ repo, step, client, cached, aiTool, tokenUsed 
   if (closed && !(insider && closed === 'collaborators-only')) {
     block({ id: 'no-outside-prs', label: 'Outside pull requests', summary: BLOCKED[closed], fix: 'Stop here and tell the person: this work can\'t be sent as a pull request. An issue may still be welcome.' });
   }
-  const ban = policy.evidence.find((e) => e.kind === 'ban');
+  // Sure only when a sentence that names AI bans it, and no other sentence welcomes AI.
+  // A security rule under an "AI" heading ("do not open a pull request that describes a
+  // vulnerability") reads like a ban too.
+  const ban = policy.evidence.find((e) => e.kind === 'ban' && mentionsAI(e.sentence)) ?? policy.evidence.find((e) => e.kind === 'ban');
+  const sureBan = Boolean(ban) && mentionsAI(ban.sentence) && policy.counts.allow === 0;
   if (policy.verdict === 'banned') {
     const item = { id: 'ai-ban', label: 'AI rules', quote: ban && { file: ban.file, sentence: ban.sentence } };
-    if (aiTool) block({ ...item, summary: 'This project does not accept work made with AI tools.', fix: 'Stop here and tell the person. Do not hide that AI was used. They can write the change themselves or pick another project.' });
+    if (aiTool) block({ ...item, summary: 'This project does not accept work made with AI tools.', fix: 'Stop here and tell the person. Do not hide that AI was used. They can write the change themselves or pick another project.' }, sureBan);
     else warnings.push({ ...item, summary: 'This project looks like it bans AI help. If AI wrote part of this, do not send it.' });
   } else if (policy.beginnerBan) warnings.push({ id: 'ai-beginner', label: 'AI rules', summary: 'AI is not allowed on beginner issues here (like "good first issue").' });
 
